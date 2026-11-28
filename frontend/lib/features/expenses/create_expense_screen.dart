@@ -621,11 +621,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                       _buildTitleAndCategoryCard(),
                       const SizedBox(height: AppDimensions.s20),
 
-                      // --- 3. AI SCAN HÓA ĐƠN RECEIPT ---
-                      ExpansionTile(
-                          title: const Text('Ghi chú & hóa đơn',
-                              style: TextStyle(fontSize: 13)),
-                          children: [_buildReceiptSection()]),
+                      // --- 3. QUÉT HÓA ĐƠN OCR ---
+                      _buildReceiptSection(),
                       const SizedBox(height: AppDimensions.s20),
 
                       // --- 4. NGƯỜI TRẢ TIỀN (PAYER) ---
@@ -744,13 +741,15 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Hóa đơn & AI Scan OCR',
+                    Text('Quét hóa đơn OCR',
                         style: AppTypography.label.copyWith(fontSize: 14)),
-                    Text('Quét tự động tên món ăn & số tiền từ ảnh',
+                    const SizedBox(height: 2),
+                    Text('Tự động tách tên món & số tiền',
                         style: AppTypography.caption),
                   ],
                 ),
               ),
+              const SizedBox(width: AppDimensions.s8),
               if (_isOcrScanning)
                 const Row(
                   mainAxisSize: MainAxisSize.min,
@@ -853,7 +852,10 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Ngày', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
               onPressed: () async {
                 final d = await showDatePicker(
                     context: context,
@@ -862,9 +864,24 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                     lastDate: DateTime.now().add(const Duration(days: 365)));
                 if (d != null && mounted) setState(() => _expenseDate = d);
               },
-              icon: const Icon(Icons.calendar_today_outlined, size: 15),
-              label: Text(DateFormat('dd/MM/yyyy').format(_expenseDate),
-                  style: const TextStyle(fontSize: 11)))
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.n0,
+                foregroundColor: AppColors.n900,
+                side: const BorderSide(color: AppColors.n200),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppDimensions.radius12,
+                ),
+                alignment: Alignment.centerLeft,
+              ),
+              icon: const Icon(Icons.calendar_today_outlined,
+                  size: 16, color: AppColors.n600),
+              label: Text(
+                DateFormat('dd/MM/yyyy').format(_expenseDate),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          )
         ])),
       ]);
 
