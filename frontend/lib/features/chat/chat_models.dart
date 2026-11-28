@@ -32,7 +32,7 @@ class ChatMessage {
       senderName: json['senderName'] as String? ?? '',
       content: json['content'] as String? ?? '',
       createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
+          ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
       clientMessageId: json['clientMessageId'] as String? ?? '',
       status: status,

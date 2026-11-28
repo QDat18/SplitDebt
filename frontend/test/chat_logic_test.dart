@@ -4,6 +4,26 @@ import 'package:split_debt/features/chat/chat_models.dart';
 import 'package:split_debt/features/chat/uuid.dart';
 
 void main() {
+  group('ChatMessage.fromJson', () {
+    test('converts UTC createdAt to local timezone', () {
+      final msg = ChatMessage.fromJson({
+        'id': 1,
+        'groupId': 10,
+        'senderId': 2,
+        'senderName': 'A',
+        'content': 'Hi',
+        'createdAt': '2026-11-28T10:13:00Z',
+        'clientMessageId': 'c1',
+      });
+
+      expect(msg.createdAt.isUtc, isFalse);
+      expect(
+        msg.createdAt,
+        equals(DateTime.parse('2026-11-28T10:13:00Z').toLocal()),
+      );
+    });
+  });
+
   group('uuidV4', () {
     test('uuidV4 matches RFC 4122 v4 format', () {
       final pattern = RegExp(
