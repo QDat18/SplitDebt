@@ -32,7 +32,8 @@ void main() {
 
     expect(find.textContaining('Nhà hàng ABC'), findsOneWidget);
     expect(find.text('07/10/2026'), findsOneWidget);
-    expect(find.text('Thịt bò ba chỉ x2'), findsOneWidget);
+    expect(find.text('Thịt bò ba chỉ'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
     expect(find.text('Nước lẩu Thái'), findsOneWidget);
     expect(find.text('VAT 8%'), findsOneWidget);
     expect(find.text('Giảm giá'), findsOneWidget);
@@ -312,5 +313,50 @@ void main() {
       find.textContaining('Có thể đã sót món'),
       findsNothing,
     );
+  });
+
+  testWidgets('renders editable 3-column table, supports edit, delete, and add row',
+      (tester) async {
+    const parsed = ParsedReceipt(
+      items: [
+        ParsedItem(name: 'Phở bò', quantity: 1, totalPrice: 50000),
+        ParsedItem(name: 'Trà đá', quantity: 2, totalPrice: 10000),
+      ],
+      totalAmount: 60000,
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ReceiptPreviewSheet(receipt: parsed),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Table headers
+    expect(find.text('Tên món'), findsAtLeastNWidgets(1));
+    expect(find.text('SL'), findsOneWidget);
+    expect(find.text('Thành tiền'), findsOneWidget);
+    expect(find.text('60.000đ'), findsOneWidget);
+
+    // Edit price of first item from 50000 -> 70000
+    final priceField = find.widgetWithText(TextFormField, '50000');
+    await tester.enterText(priceField, '70000');
+    await tester.pump();
+    expect(find.text('80.000đ'), findsOneWidget);
+
+    // Delete second item (Trà đá)
+    await tester.tap(find.byTooltip('Xoá món').at(1));
+    await tester.pump();
+    expect(find.text('Trà đá'), findsNothing);
+    expect(find.text('70.000đ'), findsOneWidget);
+
+    // Add a new item via + Thêm món
+    await tester.tap(find.text('+ Thêm món'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).last, '30000');
+    await tester.pump();
+    expect(find.text('100.000đ'), findsOneWidget);
   });
 }
