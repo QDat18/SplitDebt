@@ -10,13 +10,15 @@ class ReceiptScanner {
 
   ReceiptScanner({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
 
-  Future<List<String>?> scan(ImageSource source) async {
+  Future<String?> pickImage(ImageSource source) async {
     final picked = await _picker.pickImage(source: source);
-    if (picked == null) return null;
+    return picked?.path;
+  }
 
+  Future<List<String>> scanFile(String path) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final inputImage = InputImage.fromFilePath(picked.path);
+      final inputImage = InputImage.fromFilePath(path);
       final recognized = await recognizer.processImage(inputImage);
 
       final ocrLines = <OcrLine>[];
@@ -42,5 +44,11 @@ class ReceiptScanner {
     } finally {
       await recognizer.close();
     }
+  }
+
+  Future<List<String>?> scan(ImageSource source) async {
+    final path = await pickImage(source);
+    if (path == null) return null;
+    return scanFile(path);
   }
 }
