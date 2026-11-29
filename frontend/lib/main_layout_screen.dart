@@ -77,6 +77,7 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen> {
           DashboardScreen(
             onNavigateToCreateExpense: _openCreateExpense,
             onNavigateToSettlement: _openSettlement,
+            onNavigateToGroups: () => _selectTab(1),
           ),
           if (_visited.contains(1))
             const GroupsScreen()

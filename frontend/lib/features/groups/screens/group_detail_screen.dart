@@ -223,13 +223,18 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     final total = _expenses.fold<num>(0, (sum, e) => sum + (e['totalAmount'] as num));
 
     return Scaffold(
-      backgroundColor: AppColors.n100,
+      backgroundColor: AppColors.n50,
       appBar: AppBar(
         title: Text(
           widget.group.name,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
-        backgroundColor: AppColors.n100,
+        backgroundColor: AppColors.navy900,
+        foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: [
@@ -244,7 +249,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               backgroundColor: AppColors.error,
               child: const Icon(
                 Icons.chat_bubble_outline_rounded,
-                color: AppColors.n800,
+                color: Colors.white,
               ),
             ),
             tooltip: 'Nhắn tin nhóm',
@@ -262,18 +267,18 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.qr_code_rounded, color: AppColors.n800),
+            icon: const Icon(Icons.qr_code_rounded, color: Colors.white),
             tooltip: 'Mã QR & Link mời',
             onPressed: () => GroupInviteDialog.show(context, widget.group),
           ),
           if (widget.group.isAdminOrOwner)
             IconButton(
-              icon: const Icon(Icons.settings_outlined, color: AppColors.n800),
+              icon: const Icon(Icons.settings_outlined, color: Colors.white),
               tooltip: 'Cài đặt nhóm',
               onPressed: () => _open(GroupSettingsScreen(group: widget.group)),
             ),
           IconButton(
-            icon: const Icon(Icons.more_horiz_rounded, color: AppColors.n800),
+            icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
             tooltip: 'Tuỳ chọn',
             onPressed: _showMoreActions,
           ),

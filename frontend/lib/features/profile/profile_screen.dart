@@ -10,7 +10,9 @@ import '../../core/network/dio_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimensions.dart';
+import '../../core/widgets/fintech_components.dart';
 import '../../core/widgets/grouped_list.dart';
+import '../../core/widgets/premium_shell.dart';
 import '../auth/login_screen.dart';
 import '../expenses/receipt/receipt_ocr_lab_screen.dart';
 import '../privacy/privacy_center_screen.dart';
@@ -132,49 +134,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final locale = ref.watch(localeProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.n100,
-      body: SafeArea(
+      backgroundColor: Colors.transparent,
+      body: PremiumBackground(
         child: _loading
             ? const Center(child: CircularProgressIndicator.adaptive())
             : ListView(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppDimensions.s24,
-                ),
+                padding: const EdgeInsets.only(bottom: 96),
                 children: [
-                  Center(
-                    child: CircleAvatar(
-                      radius: 32,
-                      backgroundColor: AppColors.p500,
-                      backgroundImage: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? NetworkImage(_avatarUrl!)
-                          : null,
-                      onBackgroundImageError: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? (_, __) {}
-                          : null,
-                      child: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? null
-                          : Text(
-                              _name.isEmpty ? '?' : _name.characters.first,
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.s12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.s24,
-                    ),
-                    child: Column(
+                  NavyHeroHeader(
+                    headerContent: Column(
                       children: [
+                        CircleAvatar(
+                          radius: 34,
+                          backgroundColor: AppColors.p500,
+                          backgroundImage:
+                              _avatarUrl != null && _avatarUrl!.isNotEmpty
+                                  ? NetworkImage(_avatarUrl!)
+                                  : null,
+                          onBackgroundImageError:
+                              _avatarUrl != null && _avatarUrl!.isNotEmpty
+                                  ? (_, __) {}
+                                  : null,
+                          child: _avatarUrl != null && _avatarUrl!.isNotEmpty
+                              ? null
+                              : Text(
+                                  _name.isEmpty ? '?' : _name.characters.first,
+                                  style: theme.textTheme.headlineMedium?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: AppDimensions.s12),
                         Text(
                           _name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -185,13 +183,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppColors.n600,
+                            color: Colors.white.withValues(alpha: 0.72),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppDimensions.s32),
+                  const SizedBox(height: AppDimensions.s16),
                   GroupedSection(
                     header: context.tr('Tài khoản', 'Account'),
                     children: [

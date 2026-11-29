@@ -7,6 +7,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/motion_kit.dart';
+import '../../../core/widgets/premium_shell.dart';
 import '../../notifications/notification_screen.dart';
 import '../models/group_model.dart';
 import '../providers/group_provider.dart';
@@ -111,10 +112,10 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen>
     final groupsAsync = ref.watch(userGroupsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.n100,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text(context.tr('Nhóm', 'Groups')),
-        backgroundColor: AppColors.n100,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: [
