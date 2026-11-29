@@ -1,0 +1,53 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Backend API Base URL (e.g. https://splitdebt-api.onrender.com/api)'
+        required: true
+        default: 'https://splitdebt-api.onrender.com/api'
+        type: string
+
+jobs:
+  build-ios:
+    name: Build Unsigned IPA (for Sideloadly / AltStore)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Prepare iOS dependencies and ML Kit bundle
+        working-directory: frontend
+        run: bash ios/setup_ios.sh
+
+      - name: Write runtime .env for IPA bundle
+        working-directory: frontend
+        run: |
+          printf 'API_BASE_URL=%s\n' "${{ inputs.api_base_url }}" > .env
+
+      - name: Build iOS release (no codesign)
+        working-directory: frontend
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        working-directory: frontend
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -r -q ../../SplitDebt-ios-unsigned.ipa Payload
+
+      - name: Upload SplitDebt-ios-unsigned.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: SplitDebt-ios-unsigned-ipa
+          path: frontend/SplitDebt-ios-unsigned.ipa
+          retention-days: 14
