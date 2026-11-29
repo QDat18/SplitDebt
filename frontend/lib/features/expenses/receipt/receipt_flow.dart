@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/permission_messages.dart';
 import 'receipt_applier.dart';
+import 'receipt_image_review_screen.dart';
 import 'receipt_models.dart';
 import 'receipt_preview_sheet.dart';
 import 'receipt_scanner.dart';
@@ -66,24 +67,61 @@ class ReceiptFlow {
     );
   }
 
+  static Future<ReceiptImageReviewResult?> _defaultReviewImage(
+    BuildContext context,
+    String imagePath,
+  ) {
+    return Navigator.of(context).push<ReceiptImageReviewResult>(
+      MaterialPageRoute(
+        builder: (_) => ReceiptImageReviewScreen(imagePath: imagePath),
+      ),
+    );
+  }
+
   static Future<AppliedReceipt?> run(
     BuildContext context, {
     required bool hasExistingItems,
     required ValueChanged<bool> onScanningChanged,
     ReceiptScanner? scanner,
     ReceiptParser? parser,
+    Future<ReceiptImageReviewResult?> Function(
+      BuildContext context,
+      String imagePath,
+    )? reviewImage,
   }) async {
     final activeScanner = scanner ?? ReceiptScanner();
     final activeParser = parser ?? RuleBasedReceiptParser();
+    final activeReviewer = reviewImage ?? _defaultReviewImage;
 
     while (context.mounted) {
       final source = await _pickSourceSheet(context);
       if (source == null || !context.mounted) return null;
 
-      onScanningChanged(true);
-      List<String>? rows;
+      String? pickedPath;
       try {
-        rows = await activeScanner.scan(source);
+        pickedPath = await activeScanner.pickImage(source);
+      } catch (e) {
+        if (context.mounted) {
+          _showError(
+            context,
+            permissionDeniedMessage(e) ??
+                'Không quét được hoá đơn. Vui lòng thử lại.',
+          );
+        }
+        return null;
+      }
+
+      if (pickedPath == null || !context.mounted) return null;
+
+      final reviewResult = await activeReviewer(context, pickedPath);
+      if (!context.mounted || reviewResult == null) return null;
+      if (reviewResult.action == ReceiptReviewAction.rescan) continue;
+      final scanPath = reviewResult.imagePath ?? pickedPath;
+
+      onScanningChanged(true);
+      List<String> rows;
+      try {
+        rows = await activeScanner.scanFile(scanPath);
       } catch (e) {
         onScanningChanged(false);
         if (context.mounted) {
@@ -97,11 +135,6 @@ class ReceiptFlow {
       }
 
       if (!context.mounted) {
-        onScanningChanged(false);
-        return null;
-      }
-
-      if (rows == null) {
         onScanningChanged(false);
         return null;
       }
@@ -128,11 +161,16 @@ class ReceiptFlow {
       onScanningChanged(false);
       if (!context.mounted) return null;
 
+      var editedReceipt = parsed;
       final action = await showModalBottomSheet<PreviewAction>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (_) => ReceiptPreviewSheet(receipt: parsed),
+        builder: (_) => ReceiptPreviewSheet(
+          receipt: parsed,
+          imagePath: scanPath,
+          onEdited: (updated) => editedReceipt = updated,
+        ),
       );
 
       if (!context.mounted || action == null) return null;
@@ -144,9 +182,9 @@ class ReceiptFlow {
       }
 
       if (action == PreviewAction.totalOnly) {
-        return ReceiptApplier.applyTotalOnly(parsed, DateTime.now());
+        return ReceiptApplier.applyTotalOnly(editedReceipt, DateTime.now());
       }
-      return ReceiptApplier.apply(parsed, DateTime.now());
+      return ReceiptApplier.apply(editedReceipt, DateTime.now());
     }
     return null;
   }

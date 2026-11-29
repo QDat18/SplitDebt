@@ -4,6 +4,16 @@ import 'package:flutter/material.dart';
 
 /// QUY CHUẨN KHOẢNG CÁCH, BO GÓC & BÓNG ĐỔ DESIGN SYSTEM v1.0.0
 class AppDimensions {
+  static const double compactBreakpoint = 600;
+  static const double navigationRailBreakpoint = 840;
+  static const double extendedNavigationBreakpoint = 1200;
+  static const double maxAppWidth = 1440;
+  static const double maxContentWidth = 1040;
+  static const double minTouchTarget = 48;
+
+  static double horizontalPadding(double width) =>
+      width < compactBreakpoint ? 16 : 32;
+
   // --- SPACING SCALE ---
   static const double s4 = 4.0;
   static const double s8 = 8.0;

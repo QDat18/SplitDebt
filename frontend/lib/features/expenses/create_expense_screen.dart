@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/premium_shell.dart';
 import '../../core/api/api_client.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../settlements/group_settlement_screen.dart';
@@ -585,57 +586,78 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.s20,
+                      horizontal: AppDimensions.s16,
                       vertical: AppDimensions.s12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DropdownButton<int>(
-                          value: _groupId,
-                          isExpanded: true,
-                          items: _groups
-                              .map((g) => DropdownMenuItem<int>(
-                                  value: (g['id'] as num).toInt(),
-                                  child: Text(g['name'] as String)))
-                              .toList(),
-                          onChanged: _saving
-                              ? null
-                              : (id) {
-                                  _groupId = id;
-                                  _loadMembers();
-                                }),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppDimensions.maxContentWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // --- 1. THÔNG TIN CƠ BẢN ---
+                          PremiumSurface(
+                            padding: const EdgeInsets.all(AppDimensions.s16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Nhóm chi tiêu',
+                                    style: TextStyle(fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<int>(
+                                  value: _groupId,
+                                  isExpanded: true,
+                                  items: _groups
+                                      .map((g) => DropdownMenuItem<int>(
+                                          value: (g['id'] as num).toInt(),
+                                          child: Text(g['name'] as String)))
+                                      .toList(),
+                                  onChanged: _saving
+                                      ? null
+                                      : (id) {
+                                          _groupId = id;
+                                          _loadMembers();
+                                        },
+                                ),
+                                const SizedBox(height: AppDimensions.s16),
+                                const Text('Tên khoản chi',
+                                    style: TextStyle(fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _titleController,
+                                  decoration: const InputDecoration(
+                                      hintText: 'Ăn tối nhà hàng'),
+                                ),
+                                const SizedBox(height: AppDimensions.s16),
+                                _buildAmountInputCard(),
+                                const SizedBox(height: AppDimensions.s16),
+                                _buildTitleAndCategoryCard(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppDimensions.s16),
 
-                      // --- 1. NHÓM VÀ TỔNG SỐ TIỀN ---
-                      const Text('Tên khoản chi',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      TextField(
-                          controller: _titleController,
-                          decoration: const InputDecoration(
-                              hintText: 'Ăn tối nhà hàng')),
-                      const SizedBox(height: 18),
-                      _buildAmountInputCard(),
-                      const SizedBox(height: AppDimensions.s20),
+                          // --- 2. QUÉT HÓA ĐƠN OCR ---
+                          _buildReceiptSection(),
+                          const SizedBox(height: AppDimensions.s16),
 
-                      // --- 2. TÊN KHOẢN CHI & DANH MỤC ---
-                      _buildTitleAndCategoryCard(),
-                      const SizedBox(height: AppDimensions.s20),
+                          // --- 3. NGƯỜI TRẢ TIỀN & NGÀY ---
+                          PremiumSurface(
+                            padding: const EdgeInsets.all(AppDimensions.s16),
+                            child: _buildPayerSelectorCard(),
+                          ),
+                          const SizedBox(height: AppDimensions.s16),
 
-                      // --- 3. AI SCAN HÓA ĐƠN RECEIPT ---
-                      ExpansionTile(
-                          title: const Text('Ghi chú & hóa đơn',
-                              style: TextStyle(fontSize: 13)),
-                          children: [_buildReceiptSection()]),
-                      const SizedBox(height: AppDimensions.s20),
-
-                      // --- 4. NGƯỜI TRẢ TIỀN (PAYER) ---
-                      _buildPayerSelectorCard(),
-                      const SizedBox(height: AppDimensions.s20),
-
-                      // --- 5. CHẾ ĐỘ CHIA TIỀN (SPLIT MODES) ---
-                      _buildSplitModeSection(),
-                      const SizedBox(height: AppDimensions.s24),
-                    ],
+                          // --- 4. CHẾ ĐỘ CHIA TIỀN (SPLIT MODES) ---
+                          PremiumSurface(
+                            padding: const EdgeInsets.all(AppDimensions.s16),
+                            child: _buildSplitModeSection(),
+                          ),
+                          const SizedBox(height: AppDimensions.s24),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -744,13 +766,15 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Hóa đơn & AI Scan OCR',
+                    Text('Quét hóa đơn OCR',
                         style: AppTypography.label.copyWith(fontSize: 14)),
-                    Text('Quét tự động tên món ăn & số tiền từ ảnh',
+                    const SizedBox(height: 2),
+                    Text('Tự động tách tên món & số tiền',
                         style: AppTypography.caption),
                   ],
                 ),
               ),
+              const SizedBox(width: AppDimensions.s8),
               if (_isOcrScanning)
                 const Row(
                   mainAxisSize: MainAxisSize.min,
@@ -803,7 +827,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                   const SizedBox(width: AppDimensions.s8),
                   Expanded(
                     child: Text(
-                        'Đã nhận diện hóa đơn 680.000₫ & tự động bóc tách 3 món ăn!',
+                        _items.isNotEmpty
+                            ? 'Đã áp dụng hoá đơn (${_items.length} món)!'
+                            : 'Đã áp dụng tổng tiền từ hoá đơn!',
                         style: AppTypography.bodySmall.copyWith(
                             color: AppColors.n800,
                             fontWeight: FontWeight.w600)),
@@ -853,7 +879,10 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Ngày', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
               onPressed: () async {
                 final d = await showDatePicker(
                     context: context,
@@ -862,9 +891,24 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                     lastDate: DateTime.now().add(const Duration(days: 365)));
                 if (d != null && mounted) setState(() => _expenseDate = d);
               },
-              icon: const Icon(Icons.calendar_today_outlined, size: 15),
-              label: Text(DateFormat('dd/MM/yyyy').format(_expenseDate),
-                  style: const TextStyle(fontSize: 11)))
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.n0,
+                foregroundColor: AppColors.n900,
+                side: const BorderSide(color: AppColors.n200),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppDimensions.radius12,
+                ),
+                alignment: Alignment.centerLeft,
+              ),
+              icon: const Icon(Icons.calendar_today_outlined,
+                  size: 16, color: AppColors.n600),
+              label: Text(
+                DateFormat('dd/MM/yyyy').format(_expenseDate),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          )
         ])),
       ]);
 

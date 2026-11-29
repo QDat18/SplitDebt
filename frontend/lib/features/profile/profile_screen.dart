@@ -313,16 +313,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           ),
                         ),
                       ),
-                      GroupedTile(
-                        icon: Icons.privacy_tip_outlined,
-                        title: context.tr('Quyền riêng tư', 'Privacy'),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const PrivacyCenterScreen(),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: AppDimensions.s32),

@@ -375,8 +375,9 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     bool isMine,
     bool showSender,
   ) {
+    final localCreatedAt = message.createdAt.toLocal();
     final timeStr =
-        '${message.createdAt.hour.toString().padLeft(2, '0')}:${message.createdAt.minute.toString().padLeft(2, '0')}';
+        '${localCreatedAt.hour.toString().padLeft(2, '0')}:${localCreatedAt.minute.toString().padLeft(2, '0')}';
 
     final bubbleColumn = Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
