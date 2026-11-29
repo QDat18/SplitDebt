@@ -1,5 +1,3 @@
-// Trách nhiệm file: Khởi tạo Flutter, nạp biến môi trường, cấu hình Firebase và dựng cây ứng dụng gốc.
-
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -21,68 +19,74 @@ import 'features/auth/splash_screen.dart';
 import 'features/legal/reconsent_screen.dart';
 import 'firebase_options.dart';
 
+bool firebaseReady = false;
+
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(
   RemoteMessage message,
 ) async {
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
-  debugPrint(
-    'FCM background message: ${message.messageId}',
-  );
-}
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await dotenv.load(
-    fileName: '.env',
-  );
-
-  // ================================================================
-  // Firebase Core
-  // ================================================================
-  // Thiếu cấu hình Firebase cho nền tảng đang chạy (ví dụ chưa điền
-  // FIREBASE_IOS_* khi build iOS lần đầu) thì app vẫn chạy, chỉ không có
-  // thông báo đẩy. Dữ liệu vẫn tự làm mới bằng polling.
-  var firebaseReady = false;
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    firebaseReady = true;
+
     debugPrint(
-      'Firebase initialized: '
+      'FCM background message: ${message.messageId}',
+    );
+  } catch (e, stackTrace) {
+    debugPrint('FCM background initialization error: $e');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
+Future<void> initializeFirebase() async {
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+
+    firebaseReady = true;
+
+    debugPrint(
+      'FIREBASE SUCCESS: '
       '${DefaultFirebaseOptions.currentPlatform.projectId}',
     );
-  } catch (e) {
-    debugPrint('Firebase chưa được cấu hình, chạy không có push: $e');
+
+    if (!kIsWeb) {
+      FirebaseMessaging.onBackgroundMessage(
+        firebaseMessagingBackgroundHandler,
+      );
+    }
+  } catch (e, stackTrace) {
+    firebaseReady = false;
+
+    debugPrint('FIREBASE INITIALIZATION FAILED: $e');
+    debugPrintStack(stackTrace: stackTrace);
   }
+}
 
-  // Web dùng firebase-messaging-sw.js.
-  // Chỉ Android/mobile mới đăng ký background handler Dart.
-  if (!kIsWeb && firebaseReady) {
-    FirebaseMessaging.onBackgroundMessage(
-      firebaseMessagingBackgroundHandler,
-    );
+Future<void> initializeEnvironment() async {
+  try {
+    await dotenv.load(fileName: '.env');
+    debugPrint('ENVIRONMENT LOADED SUCCESSFULLY');
+  } catch (e, stackTrace) {
+    debugPrint('ENVIRONMENT LOAD FAILED: $e');
+    debugPrintStack(stackTrace: stackTrace);
   }
+}
 
-  // ================================================================
-  // KHÔNG initialize PushNotificationService ở main.
-  //
-  // Chỉ initialize FCM sau khi user login thành công.
-  // ================================================================
-
-  // Tùy biến ErrorWidget chuẩn Apple HIG thay thế màn hình đỏ mặc định của Flutter
+void configureErrorWidget() {
   ErrorWidget.builder = (FlutterErrorDetails details) {
+    debugPrint('FLUTTER WIDGET ERROR: ${details.exception}');
+
     return Material(
       color: const Color(0xFFF2F2F7),
       child: SafeArea(
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -94,14 +98,14 @@ Future<void> main() async {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Icon(
-                    Icons.wifi_off_rounded,
+                    Icons.error_outline_rounded,
                     size: 32,
                     color: Color(0xFFFF9500),
                   ),
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Không thể kết nối đến máy chủ',
+                  'Đã xảy ra lỗi',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -109,12 +113,10 @@ Future<void> main() async {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  details.exception.toString().contains('Connection refused')
-                      ? 'Lỗi kết nối mạng (Connection Refused). Vui lòng kiểm tra backend Spring Boot (cổng 8081) hoặc cấu hình API_BASE_URL.'
-                      : 'Đã xảy ra sự cố hiển thị. Vui lòng thử lại sau.',
+                const Text(
+                  'Vui lòng thử khởi động lại ứng dụng.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     color: Color(0xFF8E8E93),
                   ),
@@ -126,14 +128,49 @@ Future<void> main() async {
       ),
     );
   };
+}
 
-  unawaited(warmUpServer(dioClient));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
+  // Bắt lỗi Flutter.
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FLUTTER ERROR: ${details.exception}');
+    debugPrintStack(stackTrace: details.stack);
+  };
+
+  // Bắt lỗi bất đồng bộ ngoài Flutter.
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    debugPrint('UNCAUGHT ASYNC ERROR: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    return true;
+  };
+
+  configureErrorWidget();
+
+  // Nạp biến môi trường.
+  await initializeEnvironment();
+
+  // Khởi tạo Firebase.
+  await initializeFirebase();
+
+  // Dựng giao diện trước.
   runApp(
     const ProviderScope(
       child: SplitDebtApp(),
     ),
   );
+
+  // Khởi động kiểm tra server sau khi app đã chạy.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(
+      warmUpServer(dioClient).catchError((Object error, StackTrace stackTrace) {
+        debugPrint('SERVER WARMUP ERROR: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }),
+    );
+  });
 }
 
 class SplitDebtApp extends ConsumerWidget {
@@ -147,12 +184,16 @@ class SplitDebtApp extends ConsumerWidget {
     WidgetRef ref,
   ) {
     final locale = ref.watch(localeProvider);
+
     DioClient.onReconsentRequired ??= () {
       navigatorKey.currentState?.pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const ReconsentScreen()),
+        MaterialPageRoute(
+          builder: (_) => const ReconsentScreen(),
+        ),
         (route) => false,
       );
     };
+
     return AppLocaleScope(
       locale: locale,
       child: MaterialApp(
@@ -164,7 +205,11 @@ class SplitDebtApp extends ConsumerWidget {
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: ThemeMode.light,
-        builder: (context, child) => MobileAppFrame(child: child!),
+        builder: (context, child) {
+          return MobileAppFrame(
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
         home: const SplashScreen(),
       ),
     );
