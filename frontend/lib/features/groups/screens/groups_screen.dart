@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/motion_kit.dart';
 import '../../notifications/notification_screen.dart';
 import '../models/group_model.dart';
 import '../providers/group_provider.dart';
@@ -143,7 +144,14 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen>
               size: 24,
             ),
             tooltip: context.tr('Tham gia nhóm', 'Join group'),
-            onPressed: () => JoinGroupDialog.show(context),
+            onPressed: () async {
+              final joinedGroup = await JoinGroupDialog.show(context);
+              if (joinedGroup != null && mounted) {
+                await Navigator.of(context).push(
+                  fintechRoute(GroupDetailScreen(group: joinedGroup)),
+                );
+              }
+            },
           ),
           IconButton(
             icon: const Icon(

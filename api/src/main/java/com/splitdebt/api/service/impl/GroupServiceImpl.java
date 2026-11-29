@@ -21,6 +21,7 @@ import com.splitdebt.api.repository.GroupRepository;
 import com.splitdebt.api.repository.UserRepository;
 import com.splitdebt.api.service.GroupAccessService;
 import com.splitdebt.api.service.GroupService;
+import com.splitdebt.api.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class GroupServiceImpl implements GroupService {
     private final com.splitdebt.api.service.DebtCalculationService debtCalculationService;
     private final GroupAccessService groupAccessService;
     private final com.splitdebt.api.repository.GroupMessageRepository groupMessageRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -318,8 +320,32 @@ public class GroupServiceImpl implements GroupService {
                 .build();
         groupMemberRepository.save(newMember);
 
+        notifyExistingMembersOnJoin(group, currentUser);
+
         int memberCount = groupMemberRepository.countByGroupId(group.getId());
         return mapToGroupResponseDto(group, GroupRole.MEMBER, memberCount, null, 0);
+    }
+
+    private void notifyExistingMembersOnJoin(Group group, User newMemberUser) {
+        String memberName = newMemberUser.getFullName() != null && !newMemberUser.getFullName().isBlank()
+                ? newMemberUser.getFullName()
+                : newMemberUser.getEmail();
+        String title = "Thành viên mới vào nhóm";
+        String content = memberName + " đã tham gia nhóm \"" + group.getName() + "\"";
+        java.util.Map<String, String> data = java.util.Map.of(
+                "groupId", String.valueOf(group.getId()),
+                "newMemberId", String.valueOf(newMemberUser.getId())
+        );
+        List<GroupMember> members = groupMemberRepository.findByGroupId(group.getId());
+        if (members == null) {
+            return;
+        }
+        for (GroupMember member : members) {
+            User recipient = member.getUser();
+            if (recipient != null && !recipient.getId().equals(newMemberUser.getId())) {
+                notificationService.createAndPush(recipient, title, content, "GROUP_MEMBER_JOINED", data);
+            }
+        }
     }
 
     private GroupResponseDto mapToGroupResponseDto(Group group, GroupRole currentUserRole, int memberCount) {

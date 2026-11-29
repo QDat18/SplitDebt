@@ -2,7 +2,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/localization/app_strings.dart';
+import 'core/navigation/deep_link_invite_handler.dart';
 import 'core/widgets/adaptive_navigation_shell.dart';
 import 'core/widgets/motion_kit.dart';
 import 'features/home/dashboard_screen.dart';
@@ -12,16 +14,32 @@ import 'features/profile/profile_screen.dart';
 import 'features/expenses/create_expense_screen.dart';
 import 'features/settlements/live_settlement_screen.dart';
 
-class MainLayoutScreen extends StatefulWidget {
+class MainLayoutScreen extends ConsumerStatefulWidget {
   const MainLayoutScreen({super.key});
 
   @override
-  State<MainLayoutScreen> createState() => _MainLayoutScreenState();
+  ConsumerState<MainLayoutScreen> createState() => _MainLayoutScreenState();
 }
 
-class _MainLayoutScreenState extends State<MainLayoutScreen> {
+class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen> {
   int _index = 0;
   final Set<int> _visited = {0};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        DeepLinkInviteHandler.instance.attach(ref);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    DeepLinkInviteHandler.instance.detach();
+    super.dispose();
+  }
 
   void _openCreateExpense() {
     Navigator.of(context).push(fintechRoute(const CreateExpenseScreen()));
