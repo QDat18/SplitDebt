@@ -1,8 +1,10 @@
 // Trách nhiệm file: Điều phối bố cục chính và thanh điều hướng giữa các khu vực sau đăng nhập.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'core/localization/app_strings.dart';
-import 'core/theme/app_colors.dart';
+import 'core/widgets/adaptive_navigation_shell.dart';
+import 'core/widgets/motion_kit.dart';
 import 'features/home/dashboard_screen.dart';
 import 'features/groups/screens/groups_screen.dart';
 import 'features/history/history_screen.dart';
@@ -19,66 +21,59 @@ class MainLayoutScreen extends StatefulWidget {
 
 class _MainLayoutScreenState extends State<MainLayoutScreen> {
   int _index = 0;
+  final Set<int> _visited = {0};
+
+  void _openCreateExpense() {
+    Navigator.of(context).push(fintechRoute(const CreateExpenseScreen()));
+  }
+
+  void _openSettlement() {
+    Navigator.of(context).push(fintechRoute(const GroupSettlementScreen()));
+  }
+
+  void _selectTab(int value) {
+    if (_index == value) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _index = value;
+      _visited.add(value);
+    });
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: IndexedStack(
-          index: _index,
-          children: [
-            DashboardScreen(
-              onNavigateToCreateExpense: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const CreateExpenseScreen(),
-                  ),
-                );
-              },
-              onNavigateToSettlement: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const GroupSettlementScreen(),
-                  ),
-                );
-              },
-            ),
-            const GroupsScreen(),
-            const HistoryScreen(key: ValueKey('history'), history: true),
-            const ProfileScreen(),
-          ],
-        ),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _index,
-          onTap: (i) => setState(() => _index = i),
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: AppColors.n0,
-          selectedItemColor: AppColors.p500,
-          unselectedItemColor: AppColors.n500,
-          selectedFontSize: 10,
-          unselectedFontSize: 10,
-          iconSize: 22,
-          elevation: 0,
-          items: [
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.dashboard_outlined),
-              activeIcon: const Icon(Icons.dashboard),
-              label: context.tr('Trang chủ', 'Home'),
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.people_outline),
-              activeIcon: const Icon(Icons.people),
-              label: context.tr('Nhóm', 'Groups'),
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.history_outlined),
-              activeIcon: const Icon(Icons.history),
-              label: context.tr('Lịch sử', 'History'),
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.person_outline),
-              activeIcon: const Icon(Icons.person),
-              label: context.tr('Cá nhân', 'Profile'),
-            ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    return AdaptiveNavigationShell(
+      selectedIndex: _index,
+      labels: [
+        context.tr('Trang chủ', 'Home'),
+        context.tr('Nhóm', 'Groups'),
+        context.tr('Lịch sử', 'History'),
+        context.tr('Cá nhân', 'Profile'),
+      ],
+      addLabel: context.tr('Thêm khoản chi', 'Add expense'),
+      onSelect: _selectTab,
+      onQuickAdd: _openCreateExpense,
+      child: IndexedStack(
+        index: _index,
+        children: [
+          DashboardScreen(
+            onNavigateToCreateExpense: _openCreateExpense,
+            onNavigateToSettlement: _openSettlement,
+          ),
+          if (_visited.contains(1))
+            const GroupsScreen()
+          else
+            const SizedBox.shrink(),
+          if (_visited.contains(2))
+            const HistoryScreen(key: ValueKey('history'), history: true)
+          else
+            const SizedBox.shrink(),
+          if (_visited.contains(3))
+            const ProfileScreen()
+          else
+            const SizedBox.shrink(),
+        ],
+      ),
+    );
+  }
 }

@@ -162,6 +162,8 @@ class SplitDebtApp extends ConsumerWidget {
         scaffoldMessengerKey: scaffoldMessengerKey,
         navigatorObservers: [appRouteObserver],
         theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.light,
         builder: (context, child) => MobileAppFrame(child: child!),
         home: const SplashScreen(),
       ),

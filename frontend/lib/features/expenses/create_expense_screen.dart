@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/premium_shell.dart';
 import '../../core/api/api_client.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../settlements/group_settlement_screen.dart';
@@ -585,54 +586,78 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.s20,
+                      horizontal: AppDimensions.s16,
                       vertical: AppDimensions.s12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DropdownButton<int>(
-                          value: _groupId,
-                          isExpanded: true,
-                          items: _groups
-                              .map((g) => DropdownMenuItem<int>(
-                                  value: (g['id'] as num).toInt(),
-                                  child: Text(g['name'] as String)))
-                              .toList(),
-                          onChanged: _saving
-                              ? null
-                              : (id) {
-                                  _groupId = id;
-                                  _loadMembers();
-                                }),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppDimensions.maxContentWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // --- 1. THÔNG TIN CƠ BẢN ---
+                          PremiumSurface(
+                            padding: const EdgeInsets.all(AppDimensions.s16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Nhóm chi tiêu',
+                                    style: TextStyle(fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<int>(
+                                  value: _groupId,
+                                  isExpanded: true,
+                                  items: _groups
+                                      .map((g) => DropdownMenuItem<int>(
+                                          value: (g['id'] as num).toInt(),
+                                          child: Text(g['name'] as String)))
+                                      .toList(),
+                                  onChanged: _saving
+                                      ? null
+                                      : (id) {
+                                          _groupId = id;
+                                          _loadMembers();
+                                        },
+                                ),
+                                const SizedBox(height: AppDimensions.s16),
+                                const Text('Tên khoản chi',
+                                    style: TextStyle(fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _titleController,
+                                  decoration: const InputDecoration(
+                                      hintText: 'Ăn tối nhà hàng'),
+                                ),
+                                const SizedBox(height: AppDimensions.s16),
+                                _buildAmountInputCard(),
+                                const SizedBox(height: AppDimensions.s16),
+                                _buildTitleAndCategoryCard(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppDimensions.s16),
 
-                      // --- 1. NHÓM VÀ TỔNG SỐ TIỀN ---
-                      const Text('Tên khoản chi',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      TextField(
-                          controller: _titleController,
-                          decoration: const InputDecoration(
-                              hintText: 'Ăn tối nhà hàng')),
-                      const SizedBox(height: 18),
-                      _buildAmountInputCard(),
-                      const SizedBox(height: AppDimensions.s20),
+                          // --- 2. QUÉT HÓA ĐƠN OCR ---
+                          _buildReceiptSection(),
+                          const SizedBox(height: AppDimensions.s16),
 
-                      // --- 2. TÊN KHOẢN CHI & DANH MỤC ---
-                      _buildTitleAndCategoryCard(),
-                      const SizedBox(height: AppDimensions.s20),
+                          // --- 3. NGƯỜI TRẢ TIỀN & NGÀY ---
+                          PremiumSurface(
+                            padding: const EdgeInsets.all(AppDimensions.s16),
+                            child: _buildPayerSelectorCard(),
+                          ),
+                          const SizedBox(height: AppDimensions.s16),
 
-                      // --- 3. QUÉT HÓA ĐƠN OCR ---
-                      _buildReceiptSection(),
-                      const SizedBox(height: AppDimensions.s20),
-
-                      // --- 4. NGƯỜI TRẢ TIỀN (PAYER) ---
-                      _buildPayerSelectorCard(),
-                      const SizedBox(height: AppDimensions.s20),
-
-                      // --- 5. CHẾ ĐỘ CHIA TIỀN (SPLIT MODES) ---
-                      _buildSplitModeSection(),
-                      const SizedBox(height: AppDimensions.s24),
-                    ],
+                          // --- 4. CHẾ ĐỘ CHIA TIỀN (SPLIT MODES) ---
+                          PremiumSurface(
+                            padding: const EdgeInsets.all(AppDimensions.s16),
+                            child: _buildSplitModeSection(),
+                          ),
+                          const SizedBox(height: AppDimensions.s24),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -802,7 +827,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                   const SizedBox(width: AppDimensions.s8),
                   Expanded(
                     child: Text(
-                        'Đã nhận diện hóa đơn 680.000₫ & tự động bóc tách 3 món ăn!',
+                        _items.isNotEmpty
+                            ? 'Đã áp dụng hoá đơn (${_items.length} món)!'
+                            : 'Đã áp dụng tổng tiền từ hoá đơn!',
                         style: AppTypography.bodySmall.copyWith(
                             color: AppColors.n800,
                             fontWeight: FontWeight.w600)),
