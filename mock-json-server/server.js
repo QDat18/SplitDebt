@@ -162,7 +162,14 @@ function buildGroupDto(group, userId) {
   };
 }
 
-// --- HEALTH ---
+// --- HEALTH & INDEX ---
+server.get('/api', (req, res) =>
+  ok(res, {
+    status: 'UP',
+    db: 'json-server (db.json)',
+    endpoints: ['/api/health', '/api/auth/login', '/api/groups', '/api/users', '/api/expenses'],
+  }),
+);
 server.get('/api/health', (req, res) => ok(res, { status: 'UP', db: 'json-server (db.json)' }));
 
 // --- AUTH ---
@@ -610,3 +617,4 @@ const PORT = process.env.PORT || 8081;
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`SplitDebt JSON Server running at http://localhost:${PORT}/api (db.json)`);
 });
+
