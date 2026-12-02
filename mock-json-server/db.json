@@ -1,0 +1,153 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "fullName": "Hoàng Quang Đạt",
+      "email": "dat@gmail.com",
+      "phone": "0912345678",
+      "password": "12345678",
+      "avatarUrl": null,
+      "privacyPolicyAccepted": true,
+      "termsAccepted": true,
+      "reconsentRequired": false,
+      "createdAt": "2026-11-20T08:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "fullName": "Nguyễn Văn An",
+      "email": "an@gmail.com",
+      "phone": "0987654321",
+      "password": "12345678",
+      "avatarUrl": null,
+      "privacyPolicyAccepted": true,
+      "termsAccepted": true,
+      "reconsentRequired": false,
+      "createdAt": "2026-11-20T08:05:00.000Z"
+    },
+    {
+      "id": 3,
+      "fullName": "Đặng Trường Duy",
+      "email": "duy@gmail.com",
+      "phone": "0901122334",
+      "password": "12345678",
+      "avatarUrl": null,
+      "privacyPolicyAccepted": true,
+      "termsAccepted": true,
+      "reconsentRequired": false,
+      "createdAt": "2026-11-20T08:10:00.000Z"
+    }
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "name": "Đà Lạt Trip",
+      "description": "Chuyến đi cuối tuần nhóm bạn",
+      "inviteCode": "DALAT2026",
+      "createdById": 1,
+      "createdByName": "Hoàng Quang Đạt",
+      "createdAt": "2026-11-21T09:00:00.000Z",
+      "updatedAt": "2026-11-28T10:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "name": "Phòng trọ BAV",
+      "description": "Tiền điện, nước, ăn chung hàng tháng",
+      "inviteCode": "BAVROOM08",
+      "createdById": 2,
+      "createdByName": "Nguyễn Văn An",
+      "createdAt": "2026-11-22T09:00:00.000Z",
+      "updatedAt": "2026-11-28T11:00:00.000Z"
+    }
+  ],
+  "group_members": [
+    { "id": 1, "groupId": 1, "userId": 1, "role": "OWNER", "lastReadMessageId": 2, "joinedAt": "2026-11-21T09:00:00.000Z" },
+    { "id": 2, "groupId": 1, "userId": 2, "role": "MEMBER", "lastReadMessageId": 1, "joinedAt": "2026-11-21T09:05:00.000Z" },
+    { "id": 3, "groupId": 1, "userId": 3, "role": "MEMBER", "lastReadMessageId": 1, "joinedAt": "2026-11-21T09:10:00.000Z" },
+    { "id": 4, "groupId": 2, "userId": 2, "role": "OWNER", "lastReadMessageId": 0, "joinedAt": "2026-11-22T09:00:00.000Z" },
+    { "id": 5, "groupId": 2, "userId": 1, "role": "MEMBER", "lastReadMessageId": 0, "joinedAt": "2026-11-22T09:15:00.000Z" }
+  ],
+  "expenses": [
+    {
+      "id": 1,
+      "groupId": 1,
+      "title": "Lẩu gà lá é",
+      "categoryId": 1,
+      "categoryName": "Ăn uống",
+      "payerId": 1,
+      "payerName": "Hoàng Quang Đạt",
+      "totalAmount": 600000,
+      "splitType": "EQUAL",
+      "expenseDate": "2026-11-27",
+      "note": "Ăn tối ngày 1",
+      "participants": [
+        { "userId": 1, "amount": 200000 },
+        { "userId": 2, "amount": 200000 },
+        { "userId": 3, "amount": 200000 }
+      ],
+      "items": [],
+      "createdAt": "2026-11-27T19:30:00.000Z"
+    },
+    {
+      "id": 2,
+      "groupId": 1,
+      "title": "Thuê xe máy",
+      "categoryId": 2,
+      "categoryName": "Di chuyển",
+      "payerId": 2,
+      "payerName": "Nguyễn Văn An",
+      "totalAmount": 300000,
+      "splitType": "EQUAL",
+      "expenseDate": "2026-11-28",
+      "note": "2 ngày",
+      "participants": [
+        { "userId": 1, "amount": 100000 },
+        { "userId": 2, "amount": 100000 },
+        { "userId": 3, "amount": 100000 }
+      ],
+      "items": [],
+      "createdAt": "2026-11-28T08:30:00.000Z"
+    }
+  ],
+  "settlements": [],
+  "messages": [
+    {
+      "id": 1,
+      "groupId": 1,
+      "senderId": 2,
+      "senderName": "Nguyễn Văn An",
+      "content": "Mọi người nhớ kiểm tra lại tiền thuê xe nhé!",
+      "clientMessageId": "seed-msg-1",
+      "createdAt": "2026-11-28T09:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "groupId": 1,
+      "senderId": 1,
+      "senderName": "Hoàng Quang Đạt",
+      "content": "Ok đã chia đều vào nhóm rồi nha.",
+      "clientMessageId": "seed-msg-2",
+      "createdAt": "2026-11-28T09:05:00.000Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": 1,
+      "userId": 1,
+      "title": "Khoản chi mới",
+      "content": "Nguyễn Văn An đã thêm khoản chi Thuê xe máy (300.000₫)",
+      "type": "EXPENSE_ADDED",
+      "isRead": false,
+      "createdAt": "2026-11-28T08:31:00.000Z"
+    }
+  ],
+  "user_settings": [
+    {
+      "userId": 1,
+      "notifyOnGroupMessage": true,
+      "notifyOnSettlement": true,
+      "notifyOnDebtReminder": true,
+      "theme": "LIGHT",
+      "language": "vi"
+    }
+  ]
+}

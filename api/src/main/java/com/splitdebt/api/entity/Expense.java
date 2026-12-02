@@ -4,11 +4,13 @@
 
 package com.splitdebt.api.entity;
 
+import com.splitdebt.api.entity.enums.ExpenseConfirmationStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "expenses")
@@ -49,4 +51,12 @@ public class Expense extends BaseEntity {
 
     @Column(name = "receipt_url", columnDefinition = "TEXT")
     private String receiptUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "confirmation_status", length = 30)
+    @Builder.Default
+    private ExpenseConfirmationStatus confirmationStatus = ExpenseConfirmationStatus.PENDING_CONFIRMATION;
+
+    @Column(name = "edited_at")
+    private LocalDateTime editedAt;
 }

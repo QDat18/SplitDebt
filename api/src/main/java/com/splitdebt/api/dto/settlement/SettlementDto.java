@@ -33,7 +33,17 @@ public record SettlementDto(
 
         LocalDateTime paidAt,
 
-        LocalDateTime confirmedAt
+        LocalDateTime confirmedAt,
+
+        String creditorBankBin,
+
+        String creditorBankAccountNumber,
+
+        String creditorBankAccountName,
+
+        String creditorMomoPhone,
+
+        LocalDateTime qrExpiresAt
 
 ) {
 }

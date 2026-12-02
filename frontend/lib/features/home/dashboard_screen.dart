@@ -1,6 +1,7 @@
 // Trách nhiệm file: Xây dựng màn hình dashboard screen và điều phối tương tác người dùng theo chuẩn Apple HIG.
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimensions.dart';
+import '../../core/widgets/fintech_components.dart';
+import '../../core/widgets/motion_kit.dart';
+import '../../core/widgets/premium_shell.dart';
 import '../../core/network/dio_client.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../groups/models/group_model.dart';
@@ -20,17 +24,19 @@ import '../notifications/notification_prompt_policy.dart';
 import '../notifications/push_notification_service.dart';
 
 /// ----------------------------------------------------------------------------
-/// MÀN HÌNH DASHBOARD TRANG CHỦ (MAIN DASHBOARD SCREEN - APPLE HIG)
+/// MÀN HÌNH DASHBOARD TRANG CHỦ (MAIN DASHBOARD SCREEN - MIDNIGHT NAVY FINTECH)
 /// Hiển thị tổng quan nợ ròng, nhóm chi tiêu & dữ liệu thực từ CSDL
 /// ----------------------------------------------------------------------------
 class DashboardScreen extends ConsumerStatefulWidget {
   final VoidCallback onNavigateToCreateExpense;
   final VoidCallback onNavigateToSettlement;
+  final VoidCallback? onNavigateToGroups;
 
   const DashboardScreen({
     super.key,
     required this.onNavigateToCreateExpense,
     required this.onNavigateToSettlement,
+    this.onNavigateToGroups,
   });
 
   @override
@@ -121,57 +127,457 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     super.dispose();
   }
 
+  String _greetingByHour(BuildContext context) {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return context.tr('Chào buổi sáng', 'Good morning');
+    if (hour < 18) return context.tr('Chào buổi chiều', 'Good afternoon');
+    return context.tr('Chào buổi tối', 'Good evening');
+  }
+
+  Future<void> _refreshDashboard() async {
+    await Future.wait([
+      ref.read(userGroupsProvider.notifier).fetchGroups(),
+      _loadUserProfile(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final groupsAsync = ref.watch(userGroupsProvider);
-    final groupsList = groupsAsync.valueOrNull ?? [];
-
-    double totalNetBalance = 0;
-    for (final g in groupsList) {
-      totalNetBalance += (g.userBalance ?? 0.0);
-    }
 
     return Scaffold(
-      backgroundColor: AppColors.n100,
-      body: SafeArea(
+      backgroundColor: Colors.transparent,
+      body: PremiumBackground(
         child: FadeTransition(
           opacity: _fadeAnim,
           child: RefreshIndicator(
-            onRefresh: () async {
-              await Future.wait([
-                ref.read(userGroupsProvider.notifier).fetchGroups(),
-                _loadUserProfile(),
-              ]);
-            },
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics()),
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            color: Theme.of(context).colorScheme.primary,
+            onRefresh: _refreshDashboard,
+            child: groupsAsync.when(
+              loading: () => _buildLoadingSkeleton(),
+              error: (error, _) => ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 80, 16, 96),
                 children: [
-                  // --- 1. USER HEADER ---
-                  _buildUserHeader(),
-                  const SizedBox(height: 16),
+                  AppErrorState(
+                    title: context.tr(
+                      'Không tải được dữ liệu',
+                      'Could not load data',
+                    ),
+                    message: error.toString().replaceFirst('Exception: ', ''),
+                    onRetry: _refreshDashboard,
+                  ),
+                ],
+              ),
+              data: (groups) => _buildFintechContent(groups),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-                  // --- 2. SUMMARY BALANCE CARD (APPLE HIG STYLE) ---
-                  _buildNetBalanceOverviewCard(totalNetBalance,
-                      hasError: groupsAsync.hasError),
-                  const SizedBox(height: 16),
+  Widget _buildLoadingSkeleton() {
+    final safeTop = MediaQuery.paddingOf(context).top;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(16, safeTop + 16, 16, 96),
+      children: const [
+        ShimmerBox(width: double.infinity, height: 180, radius: 20),
+        SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: ShimmerBox(width: double.infinity, height: 48, radius: 12),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: ShimmerBox(width: double.infinity, height: 48, radius: 12),
+            ),
+          ],
+        ),
+        SizedBox(height: 24),
+        ShimmerBox(width: double.infinity, height: 190, radius: 16),
+      ],
+    );
+  }
 
-                  // --- 3. QUICK ACTION BUTTONS ---
-                  _buildQuickActionsRow(),
-                  const SizedBox(height: 22),
+  Widget _buildFintechContent(List<GroupModel> groups) {
+    final scheme = Theme.of(context).colorScheme;
+    final receivable = groups
+        .where((g) => (g.userBalance ?? 0) > 0)
+        .fold<double>(0, (sum, g) => sum + (g.userBalance ?? 0));
+    final payable = groups
+        .where((g) => (g.userBalance ?? 0) < 0)
+        .fold<double>(0, (sum, g) => sum + (g.userBalance ?? 0).abs());
+    final net = receivable - payable;
+    final displayName = _userName.isEmpty
+        ? context.tr('bạn', 'there')
+        : _userName.split(RegExp(r'\s+')).last;
+    final visibleGroups = groups.take(4).toList();
 
-                  // --- 4. CURRENT ACTIVE GROUPS (APPLE HIG INSET GROUPED) ---
-                  _buildActiveGroupsSection(groupsAsync, groupsList),
-                  const SizedBox(height: 24),
+    final statusText = net > 0
+        ? context.tr('Đang được nhận', 'You are owed')
+        : net < 0
+            ? context.tr('Cần thanh toán', 'You owe')
+            : context.tr('Đã cân bằng', 'All settled');
+    final statusColor = net > 0
+        ? AppColors.successOnDark
+        : net < 0
+            ? AppColors.errorOnDark
+            : Colors.white.withValues(alpha: 0.78);
+
+    return ListView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      padding: const EdgeInsets.only(bottom: 96),
+      children: [
+        NavyHeroHeader(
+          headerContent: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _greetingByHour(context),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          context.tr(
+                            'Xin chào, $displayName',
+                            'Welcome, $displayName',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: context.tr('Thông báo', 'Notifications'),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      _showNotificationSheet(context);
+                    },
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(
+                          Icons.notifications_none_rounded,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                        if (_unreadNotificationCount > 0)
+                          Positioned(
+                            right: -1,
+                            top: -1,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppColors.error,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppDimensions.s16),
+              AnimatedMoneyText(
+                amount: net,
+                showSign: true,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.9,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    context.tr('Tổng số dư công nợ', 'Net balance'),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.68),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      statusText,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          floatingCard: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppDimensions.maxContentWidth,
+              ),
+              child: PremiumSurface(
+                elevated: true,
+                padding: const EdgeInsets.all(AppDimensions.s16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _floatingMetric(
+                            label: context.tr('Được nhận', 'To receive'),
+                            amount: receivable,
+                            color: AppColors.successFor(context),
+                            icon: CupertinoIcons.arrow_down_left,
+                          ),
+                        ),
+                        Container(
+                          width: 0.8,
+                          height: 36,
+                          color: AppColors.hairlineFor(context),
+                        ),
+                        const SizedBox(width: AppDimensions.s16),
+                        Expanded(
+                          child: _floatingMetric(
+                            label: context.tr('Cần trả', 'To pay'),
+                            amount: payable,
+                            color: AppColors.errorFor(context),
+                            icon: CupertinoIcons.arrow_up_right,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppDimensions.s16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: widget.onNavigateToCreateExpense,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: Text(
+                              context.tr('Thêm chi', 'Add expense'),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppDimensions.s12),
+                        Expanded(
+                          child: NavyActionButton(
+                            icon: CupertinoIcons.arrow_2_squarepath,
+                            label: context.tr('Thanh toán', 'Settle up'),
+                            onPressed: widget.onNavigateToSettlement,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppDimensions.s20),
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppDimensions.maxContentWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimensions.s16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SectionLabel(
+                    title: context.tr('Nhóm hoạt động', 'Active groups'),
+                    actionLabel: groups.isNotEmpty
+                        ? context.tr('Xem tất cả', 'See all')
+                        : null,
+                    onAction: widget.onNavigateToGroups,
+                  ),
+                  const SizedBox(height: AppDimensions.s8),
+                  if (visibleGroups.isEmpty)
+                    AppEmptyState(
+                      icon: CupertinoIcons.person_2,
+                      title: context.tr(
+                        'Chưa có nhóm chi tiêu',
+                        'No expense groups yet',
+                      ),
+                      message: context.tr(
+                        'Tạo nhóm mới ở mục Nhóm để bắt đầu ghi nhận và chia sẻ chi phí.',
+                        'Create a group in the Groups tab to start splitting expenses.',
+                      ),
+                      actionLabel: widget.onNavigateToGroups != null
+                          ? context.tr('Đi tới Nhóm', 'Go to Groups')
+                          : null,
+                      onAction: widget.onNavigateToGroups,
+                    )
+                  else
+                    PremiumSurface(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          for (int i = 0; i < visibleGroups.length; i++) ...[
+                            _fintechGroupRow(visibleGroups[i], scheme),
+                            if (i < visibleGroups.length - 1)
+                              const Divider(height: 1, indent: 64),
+                          ],
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _floatingMetric({
+    required String label,
+    required double amount,
+    required Color color,
+    required IconData icon,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        AnimatedMoneyText(
+          amount: amount,
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _fintechGroupRow(GroupModel group, ColorScheme scheme) {
+    final balance = group.userBalance ?? 0;
+    final isPositive = balance > 0;
+    final isNegative = balance < 0;
+    final amountColor = isPositive
+        ? AppColors.successFor(context)
+        : isNegative
+            ? AppColors.errorFor(context)
+            : scheme.onSurfaceVariant;
+    final amountText = isPositive
+        ? '+${currencyFormatter.format(balance)}'
+        : isNegative
+            ? '-${currencyFormatter.format(balance.abs())}'
+            : context.tr('Cân bằng', 'Settled');
+
+    return InkWell(
+      onTap: () => Navigator.of(
+        context,
+      ).push(fintechRoute(GroupDetailScreen(group: group))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            GroupAvatar(name: group.name, size: 40, radius: 11),
+            const SizedBox(width: AppDimensions.s12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    group.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    context.tr(
+                      '${group.memberCount} thành viên',
+                      '${group.memberCount} members',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              amountText,
+              style: TextStyle(
+                color: amountColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 15,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+          ],
         ),
       ),
     );

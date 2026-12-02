@@ -4,6 +4,7 @@
 
 package com.splitdebt.api.service;
 
+import com.splitdebt.api.dto.request.ConfirmExpenseRequest;
 import com.splitdebt.api.dto.request.CreateExpenseRequest;
 import com.splitdebt.api.dto.response.ExpenseResponse;
 
@@ -18,6 +19,8 @@ public interface ExpenseService {
     List<ExpenseResponse> getExpensesByGroupId(Long groupId, Long currentUserId);
 
     ExpenseResponse updateExpense(Long id, CreateExpenseRequest request, Long currentUserId);
+
+    ExpenseResponse confirmExpense(Long id, ConfirmExpenseRequest request, Long currentUserId);
 
     void deleteExpense(Long id, Long currentUserId);
 }

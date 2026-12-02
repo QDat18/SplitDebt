@@ -23,5 +23,17 @@ public class UpdateProfileRequest {
 
     @Size(max = 20, message = "Số điện thoại tối đa 20 ký tự")
     private String phone;
+
+    @Size(max = 20, message = "Mã BIN ngân hàng tối đa 20 ký tự")
+    private String bankBin;
+
+    @Size(max = 50, message = "Số tài khoản tối đa 50 ký tự")
+    private String bankAccountNumber;
+
+    @Size(max = 100, message = "Tên chủ tài khoản tối đa 100 ký tự")
+    private String bankAccountName;
+
+    @Size(max = 20, message = "Số MoMo tối đa 20 ký tự")
+    private String momoPhone;
 }
 

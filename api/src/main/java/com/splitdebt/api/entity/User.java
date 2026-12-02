@@ -35,6 +35,18 @@ public class User extends BaseEntity {
     @Column(name = "avatar_url", columnDefinition = "TEXT")
     private String avatarUrl;
 
+    @Column(name = "bank_bin", length = 20)
+    private String bankBin;
+
+    @Column(name = "bank_account_number", length = 50)
+    private String bankAccountNumber;
+
+    @Column(name = "bank_account_name", length = 100)
+    private String bankAccountName;
+
+    @Column(name = "momo_phone", length = 20)
+    private String momoPhone;
+
     @Column(name = "deleted_at")
     private java.time.LocalDateTime deletedAt;
 }

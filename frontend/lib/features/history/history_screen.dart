@@ -156,16 +156,21 @@ class _HistoryScreenState extends State<HistoryScreen>
   Widget build(BuildContext context) {
     super.build(context);
     return Scaffold(
-      backgroundColor: AppColors.n100,
+      backgroundColor: AppColors.n50,
       appBar: AppBar(
         title: Text(
           widget.history
               ? context.tr('Lịch sử', 'History')
               : context.tr('Thống kê', 'Statistics'),
-          style: AppTypography.title.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+          style: AppTypography.title.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppColors.n0,
+          ),
         ),
         centerTitle: true,
-        backgroundColor: AppColors.n0,
+        backgroundColor: AppColors.navy900,
+        foregroundColor: AppColors.n0,
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: const [NotificationBell()],

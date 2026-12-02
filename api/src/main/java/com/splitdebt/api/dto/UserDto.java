@@ -20,5 +20,9 @@ public class UserDto {
     private String email;
     private String phone;
     private String avatarUrl;
+    private String bankBin;
+    private String bankAccountNumber;
+    private String bankAccountName;
+    private String momoPhone;
     private ConsentStatusDto consent;
 }

@@ -34,9 +34,9 @@ class InviteCodeParser {
     return code;
   }
 
-  /// Tạo đường dẫn mời chuẩn cho nhóm
+  /// Tạo đường dẫn mời chuẩn cho nhóm (custom scheme mở thẳng app khi quét QR)
   static String buildInviteUrl(String inviteCode) {
-    return 'https://splitdebt.app/join/$inviteCode';
+    return 'splitdebt://join/$inviteCode';
   }
 }
 

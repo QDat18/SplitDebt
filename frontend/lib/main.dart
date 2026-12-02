@@ -13,6 +13,7 @@ import 'core/app/app_keys.dart';
 import 'core/app/mobile_app_frame.dart';
 import 'core/localization/app_strings.dart';
 import 'core/localization/locale_provider.dart';
+import 'core/navigation/deep_link_invite_handler.dart';
 import 'core/navigation/route_observer.dart';
 import 'core/network/dio_client.dart';
 import 'core/network/server_warmup.dart';
@@ -128,6 +129,7 @@ Future<void> main() async {
   };
 
   unawaited(warmUpServer(dioClient));
+  unawaited(DeepLinkInviteHandler.instance.initialize());
 
   runApp(
     const ProviderScope(

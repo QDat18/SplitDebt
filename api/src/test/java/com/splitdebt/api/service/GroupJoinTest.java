@@ -17,10 +17,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +39,9 @@ class GroupJoinTest {
 
     @Mock
     private com.splitdebt.api.repository.GroupMessageRepository groupMessageRepository;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private GroupServiceImpl groupService;
@@ -62,9 +67,24 @@ class GroupJoinTest {
 
     @Test
     void joinGroupByInviteCode_success_newMember() {
+        User owner = User.builder().id(1L).fullName("Nguyen Van A").email("a@example.com").build();
+        GroupMember existingOwner = GroupMember.builder()
+                .id(10L)
+                .group(sampleGroup)
+                .user(owner)
+                .role(GroupRole.ADMIN)
+                .build();
+        GroupMember newSavedMember = GroupMember.builder()
+                .id(11L)
+                .group(sampleGroup)
+                .user(sampleUser)
+                .role(GroupRole.MEMBER)
+                .build();
+
         when(groupRepository.findByInviteCode("INVITE12345678901234")).thenReturn(Optional.of(sampleGroup));
         when(userRepository.findById(2L)).thenReturn(Optional.of(sampleUser));
         when(groupMemberRepository.findByGroupIdAndUserId(100L, 2L)).thenReturn(Optional.empty());
+        when(groupMemberRepository.findByGroupId(100L)).thenReturn(List.of(existingOwner, newSavedMember));
         when(groupMemberRepository.countByGroupId(100L)).thenReturn(2);
 
         GroupResponseDto result = groupService.joinGroupByInviteCode("INVITE12345678901234", 2L);
@@ -76,6 +96,14 @@ class GroupJoinTest {
         assertEquals(GroupRole.MEMBER, result.getCurrentUserRole());
 
         verify(groupMemberRepository).save(any(GroupMember.class));
+        verify(notificationService).createAndPush(
+                eq(owner),
+                eq("Thành viên mới vào nhóm"),
+                contains("Tran Van B"),
+                eq("GROUP_MEMBER_JOINED"),
+                any()
+        );
+        verify(notificationService, never()).createAndPush(eq(sampleUser), any(), any(), any(), any());
     }
 
     @Test

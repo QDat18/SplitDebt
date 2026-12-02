@@ -3,17 +3,25 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/api/api_client.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/locale_provider.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_dimensions.dart';
+import '../../core/widgets/fintech_components.dart';
 import '../../core/widgets/grouped_list.dart';
+import '../../core/widgets/premium_shell.dart';
 import '../auth/login_screen.dart';
 import '../expenses/receipt/receipt_ocr_lab_screen.dart';
 import '../privacy/privacy_center_screen.dart';
+import '../settlements/quick_iou_screen.dart';
+import '../settlements/utils/vietqr_builder.dart';
+import '../statistics/personal_budget_screen.dart';
 import 'about_screen.dart';
 import 'currency_settings_screen.dart';
 import 'help_screen.dart';
@@ -78,6 +86,196 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     }
   }
 
+  Future<void> _openPaymentSettings() async {
+    final profile = _cachedProfile ?? <String, dynamic>{};
+    var selectedBin = profile['bankBin']?.toString() ?? '';
+    if (selectedBin.isEmpty ||
+        !kVietBankOptions.any((b) => b.bin == selectedBin)) {
+      selectedBin = kVietBankOptions.first.bin;
+    }
+    final stkCtrl = TextEditingController(
+      text: profile['bankAccountNumber']?.toString() ?? '',
+    );
+    final accNameCtrl = TextEditingController(
+      text: profile['bankAccountName']?.toString() ?? _name,
+    );
+    final momoCtrl = TextEditingController(
+      text: profile['momoPhone']?.toString() ?? '',
+    );
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.n0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Tài khoản & Ví nhận tiền',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  value: selectedBin,
+                  decoration:
+                      const InputDecoration(labelText: 'Ngân hàng (VietQR)'),
+                  items: kVietBankOptions
+                      .map((b) => DropdownMenuItem(
+                            value: b.bin,
+                            child: Text(b.shortName),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => selectedBin = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: stkCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(labelText: 'Số tài khoản'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: accNameCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Tên chủ tài khoản'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: momoCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                      labelText: 'Số ví MoMo (tuỳ chọn)'),
+                ),
+                if (stkCtrl.text.trim().length >= 4) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.n50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.n200),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'QR nhận tiền cá nhân của bạn',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: 150,
+                          height: 150,
+                          child: QrImageView(
+                            data: VietQrBuilder.build(
+                              bankBin: selectedBin,
+                              accountNumber: stkCtrl.text.trim(),
+                              amountVnd: 0,
+                              purpose: '',
+                            ),
+                            version: QrVersions.auto,
+                            size: 150,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextButton.icon(
+                          onPressed: () async {
+                            final name = Uri.encodeComponent(
+                                accNameCtrl.text.trim());
+                            final uri = Uri.parse(
+                              'https://img.vietqr.io/image/$selectedBin-${stkCtrl.text.trim()}-compact2.png?accountName=$name',
+                            );
+                            if (await canLaunchUrl(uri)) {
+                              await launchUrl(uri,
+                                  mode: LaunchMode.externalApplication);
+                            }
+                          },
+                          icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                          label: const Text('Mở link ảnh VietQR',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Hủy'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Lưu'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final stk = stkCtrl.text.trim();
+    final accName = accNameCtrl.text.trim();
+    final momo = momoCtrl.text.trim();
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    stkCtrl.dispose();
+    accNameCtrl.dispose();
+    momoCtrl.dispose();
+
+    if (saved != true || !mounted) return;
+    try {
+      final updated = await ApiClient.put('/users/me', {
+        'fullName': _name,
+        'phone': _cachedProfile?['phone'],
+        'bankBin': selectedBin,
+        'bankAccountNumber': stk,
+        'bankAccountName': accName,
+        'momoPhone': momo,
+      });
+      if (mounted && updated is Map) {
+        setState(() => _cachedProfile = Map<String, dynamic>.from(updated));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã lưu thông tin nhận tiền VietQR.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không lưu được thông tin nhận tiền: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _logout() async {
     _cachedProfile = null;
     await ref.read(authProvider.notifier).logout();
@@ -132,49 +330,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final locale = ref.watch(localeProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.n100,
-      body: SafeArea(
+      backgroundColor: Colors.transparent,
+      body: PremiumBackground(
         child: _loading
             ? const Center(child: CircularProgressIndicator.adaptive())
             : ListView(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppDimensions.s24,
-                ),
+                padding: const EdgeInsets.only(bottom: 96),
                 children: [
-                  Center(
-                    child: CircleAvatar(
-                      radius: 32,
-                      backgroundColor: AppColors.p500,
-                      backgroundImage: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? NetworkImage(_avatarUrl!)
-                          : null,
-                      onBackgroundImageError: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? (_, __) {}
-                          : null,
-                      child: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                          ? null
-                          : Text(
-                              _name.isEmpty ? '?' : _name.characters.first,
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.s12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.s24,
-                    ),
-                    child: Column(
+                  NavyHeroHeader(
+                    headerContent: Column(
                       children: [
+                        CircleAvatar(
+                          radius: 34,
+                          backgroundColor: AppColors.p500,
+                          backgroundImage:
+                              _avatarUrl != null && _avatarUrl!.isNotEmpty
+                                  ? NetworkImage(_avatarUrl!)
+                                  : null,
+                          onBackgroundImageError:
+                              _avatarUrl != null && _avatarUrl!.isNotEmpty
+                                  ? (_, __) {}
+                                  : null,
+                          child: _avatarUrl != null && _avatarUrl!.isNotEmpty
+                              ? null
+                              : Text(
+                                  _name.isEmpty ? '?' : _name.characters.first,
+                                  style: theme.textTheme.headlineMedium?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: AppDimensions.s12),
                         Text(
                           _name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -185,13 +379,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppColors.n600,
+                            color: Colors.white.withValues(alpha: 0.72),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppDimensions.s32),
+                  const SizedBox(height: AppDimensions.s16),
                   GroupedSection(
                     header: context.tr('Tài khoản', 'Account'),
                     children: [
@@ -226,6 +420,87 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             ),
                           ),
                         ),
+                      ),
+                      GroupedTile(
+                        icon: Icons.pie_chart_outline_rounded,
+                        title: context.tr('Ngân sách cá nhân', 'Personal budget'),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PersonalBudgetScreen(),
+                          ),
+                        ),
+                      ),
+                      GroupedTile(
+                        icon: Icons.handshake_outlined,
+                        title: context.tr('Sổ nợ nhanh 1–1', 'Quick IOU'),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const QuickIouScreen(),
+                          ),
+                        ),
+                      ),
+                      Builder(
+                        builder: (context) {
+                          final stk = _cachedProfile?['bankAccountNumber']
+                                  ?.toString()
+                                  .trim() ??
+                              '';
+                          final bin =
+                              _cachedProfile?['bankBin']?.toString().trim() ??
+                                  kVietBankOptions.first.bin;
+                          final bankName = kVietBankOptions
+                                  .where((b) => b.bin == bin)
+                                  .firstOrNull
+                                  ?.shortName ??
+                              'VietQR';
+                          final hasStk = stk.length >= 4;
+                          final masked = hasStk
+                              ? '$bankName ••••${stk.substring(stk.length - 4)}'
+                              : context.tr('Chưa cài đặt', 'Not set');
+                          return GroupedTile(
+                            icon: Icons.qr_code_2_outlined,
+                            title: context.tr(
+                                'VietQR nhận tiền', 'Payment VietQR'),
+                            subtitle: masked,
+                            trailing: hasStk
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          border:
+                                              Border.all(color: AppColors.n200),
+                                        ),
+                                        child: QrImageView(
+                                          data: VietQrBuilder.build(
+                                            bankBin: bin,
+                                            accountNumber: stk,
+                                            amountVnd: 0,
+                                            purpose: '',
+                                          ),
+                                          version: QrVersions.auto,
+                                          size: 36,
+                                          padding: EdgeInsets.zero,
+                                          backgroundColor: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: AppColors.n400,
+                                      ),
+                                    ],
+                                  )
+                                : null,
+                            onTap: _openPaymentSettings,
+                          );
+                        },
                       ),
                       GroupedTile(
                         icon: Icons.privacy_tip_outlined,

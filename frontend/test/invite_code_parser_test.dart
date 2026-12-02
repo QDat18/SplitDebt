@@ -50,7 +50,7 @@ void main() {
     test('builds correct invite url', () {
       expect(
         InviteCodeParser.buildInviteUrl('GR-9A8B2C'),
-        'https://splitdebt.app/join/GR-9A8B2C',
+        'splitdebt://join/GR-9A8B2C',
       );
     });
   });

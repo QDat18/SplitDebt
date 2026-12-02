@@ -228,6 +228,16 @@ class SettlementRecord {
 
   final String? paymentMethod;
 
+  final String? creditorBankBin;
+
+  final String? creditorBankAccountNumber;
+
+  final String? creditorBankAccountName;
+
+  final String? creditorMomoPhone;
+
+  final DateTime? qrExpiresAt;
+
   const SettlementRecord({
     required this.id,
     required this.groupId,
@@ -238,11 +248,17 @@ class SettlementRecord {
     required this.amount,
     required this.status,
     this.paymentMethod,
+    this.creditorBankBin,
+    this.creditorBankAccountNumber,
+    this.creditorBankAccountName,
+    this.creditorMomoPhone,
+    this.qrExpiresAt,
   });
 
   factory SettlementRecord.fromJson(
     Map<String, dynamic> json,
   ) {
+    final expiresRaw = json['qrExpiresAt']?.toString();
     return SettlementRecord(
       id: (json['id'] as num).toInt(),
       groupId: (json['groupId'] as num).toInt(),
@@ -253,6 +269,11 @@ class SettlementRecord {
       amount: (json['amount'] as num).toDouble(),
       status: json['status'] as String? ?? 'PENDING',
       paymentMethod: json['paymentMethod'] as String?,
+      creditorBankBin: json['creditorBankBin'] as String?,
+      creditorBankAccountNumber: json['creditorBankAccountNumber'] as String?,
+      creditorBankAccountName: json['creditorBankAccountName'] as String?,
+      creditorMomoPhone: json['creditorMomoPhone'] as String?,
+      qrExpiresAt: expiresRaw != null ? DateTime.tryParse(expiresRaw) : null,
     );
   }
 }

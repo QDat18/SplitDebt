@@ -1,10 +1,14 @@
 // Trách nhiệm file: Thực hiện phần payment dialog của nghiệp vụ công nợ và xác nhận thanh toán.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/pdf_components.dart';
 import '../data/settlement_api_service.dart';
 import '../models/settlement_models.dart';
+import '../utils/vietqr_builder.dart';
 
 class PaymentDialog extends StatefulWidget {
   final int groupId, currentUserId;
@@ -23,6 +27,215 @@ class PaymentDialog extends StatefulWidget {
 class _PaymentDialogState extends State<PaymentDialog> {
   String _method = 'BANK_TRANSFER';
   bool _busy = false, _done = false;
+  DateTime? _refreshedExpiresAt;
+
+  void _copy(String label, String value) {
+    Clipboard.setData(ClipboardData(text: value));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Đã sao chép $label: $value')),
+    );
+  }
+
+  Future<void> _openExternalWallet(SettlementRecord s) async {
+    final Uri uri;
+    if (_method == 'MOMO') {
+      uri = Uri.parse('momo://');
+    } else if (_method == 'ZALOPAY') {
+      uri = Uri.parse('zalopay://');
+    } else {
+      final hasBank = (s.creditorBankBin?.isNotEmpty ?? false) &&
+          (s.creditorBankAccountNumber?.isNotEmpty ?? false);
+      if (hasBank) {
+        final info = Uri.encodeComponent('SPLITDEBT S${s.id}');
+        uri = Uri.parse(
+          'https://img.vietqr.io/image/${s.creditorBankBin}-${s.creditorBankAccountNumber}-compact2.png?amount=${s.amount.round()}&addInfo=$info',
+        );
+      } else {
+        uri = Uri.parse('https://vietqr.net/');
+      }
+    }
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không mở được app ví trên thiết bị này. Hãy quét mã QR trực tiếp.'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildPaymentQrBox(SettlementRecord s) {
+    final hasBank = (s.creditorBankBin?.isNotEmpty ?? false) &&
+        (s.creditorBankAccountNumber?.isNotEmpty ?? false);
+    final hasMomo = s.creditorMomoPhone?.isNotEmpty ?? false;
+
+    if (_method == 'MOMO') {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.n0,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.n200),
+        ),
+        child: hasMomo
+            ? Row(
+                children: [
+                  const Icon(Icons.account_balance_wallet_outlined,
+                      color: Color(0xFFA50064)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Số ví MoMo người nhận',
+                            style: TextStyle(fontSize: 12, color: AppColors.n500)),
+                        Text(
+                          s.creditorMomoPhone!,
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _copy('số MoMo', s.creditorMomoPhone!),
+                    child: const Text('Sao chép'),
+                  ),
+                ],
+              )
+            : const Text(
+                'Người nhận chưa lưu số ví MoMo trong Hồ sơ.',
+                style: TextStyle(fontSize: 12, color: AppColors.n500),
+              ),
+      );
+    }
+
+    if (_method != 'BANK_TRANSFER') return const SizedBox.shrink();
+    if (!hasBank) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.n100,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Text(
+          'Người nhận chưa cập nhật STK ngân hàng trong Hồ sơ nên chưa thể sinh mã VietQR tự động.',
+          style: TextStyle(fontSize: 12, color: AppColors.n600),
+        ),
+      );
+    }
+
+    final expiresAt = _refreshedExpiresAt ?? s.qrExpiresAt;
+    final active = VietQrBuilder.isQrActive(
+      status: s.status,
+      expiresAt: expiresAt,
+    );
+    final purpose = 'SPLITDEBT S${s.id}';
+    final qrData = VietQrBuilder.build(
+      bankBin: s.creditorBankBin!,
+      accountNumber: s.creditorBankAccountNumber!,
+      amountVnd: s.amount.round(),
+      purpose: purpose,
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.n0,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.p500.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            'QUÉT MÃ VIETQR ĐỂ THANH TOÁN',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy900,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (active)
+            QrImageView(
+              data: qrData,
+              version: QrVersions.auto,
+              size: 190,
+              backgroundColor: Colors.white,
+            )
+          else
+            Container(
+              height: 160,
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.timer_off_outlined,
+                      size: 36, color: AppColors.warning),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Mã QR đã hết hiệu lực (quá 15 phút)',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () => setState(() {
+                      _refreshedExpiresAt =
+                          DateTime.now().add(const Duration(minutes: 15));
+                    }),
+                    child: const Text('Tạo lại QR mới'),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          Text(
+            '${s.creditorBankAccountName ?? s.creditorName} • ${s.creditorBankAccountNumber}',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Nội dung: $purpose (QR tự hủy sau khi tất toán)',
+            style: const TextStyle(fontSize: 11, color: AppColors.n500),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () =>
+                      _copy('số tài khoản', s.creditorBankAccountNumber!),
+                  child: const Text('Copy STK', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () =>
+                      _copy('số tiền', s.amount.round().toString()),
+                  child: const Text('Copy tiền', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _openExternalWallet(s),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: const Text('Mở ảnh VietQR / App Ngân hàng'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   Future<void> _submit(bool confirm) async {
     setState(() => _busy = true);
     try {
@@ -131,6 +344,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
                               color: pdfPurple)),
                       const SizedBox(height: 42),
                       if (canPay) ...[
+                        _buildPaymentQrBox(s),
                         const Text('PHƯƠNG THỨC THANH TOÁN',
                             style: TextStyle(
                                 color: pdfMuted,

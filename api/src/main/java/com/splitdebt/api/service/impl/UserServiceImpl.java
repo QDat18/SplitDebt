@@ -48,6 +48,26 @@ public class UserServiceImpl implements UserService {
 
         boolean nameChanged = !Objects.equals(user.getFullName(), newFullName);
         boolean phoneChanged = !Objects.equals(user.getPhone(), newPhone);
+        boolean paymentChanged = false;
+
+        if (request.getBankBin() != null && !Objects.equals(user.getBankBin(), request.getBankBin().trim())) {
+            user.setBankBin(request.getBankBin().trim());
+            paymentChanged = true;
+        }
+        if (request.getBankAccountNumber() != null
+                && !Objects.equals(user.getBankAccountNumber(), request.getBankAccountNumber().trim())) {
+            user.setBankAccountNumber(request.getBankAccountNumber().trim());
+            paymentChanged = true;
+        }
+        if (request.getBankAccountName() != null
+                && !Objects.equals(user.getBankAccountName(), request.getBankAccountName().trim())) {
+            user.setBankAccountName(request.getBankAccountName().trim());
+            paymentChanged = true;
+        }
+        if (request.getMomoPhone() != null && !Objects.equals(user.getMomoPhone(), request.getMomoPhone().trim())) {
+            user.setMomoPhone(request.getMomoPhone().trim());
+            paymentChanged = true;
+        }
 
         if (nameChanged) {
             String oldName = user.getFullName();
@@ -62,7 +82,10 @@ public class UserServiceImpl implements UserService {
             logActivity(user.getId(), "UPDATE_PROFILE", "Cập nhật số điện thoại thành \"" + displayNewPhone + "\"", oldPhone, newPhone);
         }
 
-        if (nameChanged || phoneChanged) {
+        if (nameChanged || phoneChanged || paymentChanged) {
+            if (paymentChanged) {
+                logActivity(user.getId(), "UPDATE_PAYMENT", "Cập nhật thông tin nhận tiền VietQR / Ví", null, user.getBankAccountNumber());
+            }
             user = userRepository.save(user);
         }
 
@@ -117,6 +140,10 @@ public class UserServiceImpl implements UserService {
                 .email(user.getEmail())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
+                .bankBin(user.getBankBin())
+                .bankAccountNumber(user.getBankAccountNumber())
+                .bankAccountName(user.getBankAccountName())
+                .momoPhone(user.getMomoPhone())
                 .consent(consentService.status(user.getId()))
                 .build();
     }
