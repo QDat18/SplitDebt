@@ -5,6 +5,7 @@
 package com.splitdebt.api.controller;
 
 import com.splitdebt.api.dto.ApiResponse;
+import com.splitdebt.api.dto.request.ConfirmExpenseRequest;
 import com.splitdebt.api.dto.request.CreateExpenseRequest;
 import com.splitdebt.api.dto.response.ExpenseResponse;
 import com.splitdebt.api.service.ExpenseService;
@@ -64,6 +65,15 @@ public class ExpenseController {
             @RequestBody CreateExpenseRequest request) {
         ExpenseResponse response = expenseService.updateExpense(id, request, currentUserId());
         return ResponseEntity.ok(ApiResponse.success(response, "Cap nhat khoan chi tieu thanh cong"));
+    }
+
+    // POST /api/v1/expenses/{id}/confirm - Thanh vien xac nhan dong y hoac tu choi kem binh luan
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<ApiResponse<ExpenseResponse>> confirmExpense(
+            @PathVariable Long id,
+            @RequestBody ConfirmExpenseRequest request) {
+        ExpenseResponse response = expenseService.confirmExpense(id, request, currentUserId());
+        return ResponseEntity.ok(ApiResponse.success(response, "Cap nhat xac nhan khoan chi thanh cong"));
     }
 
     // DELETE /api/v1/expenses/{id} - Xoa khoản chi tieu (check khoa logic khi da chot nợ)

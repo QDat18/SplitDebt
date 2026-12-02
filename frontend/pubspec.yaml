@@ -26,6 +26,8 @@ dependencies:
   qr_flutter: ^4.1.0
   google_mlkit_text_recognition: ^1.0.3
   app_links: ^7.2.1
+  url_launcher: ^6.3.3
+  mobile_scanner: 5.2.3
 
 dev_dependencies:
   flutter_test:

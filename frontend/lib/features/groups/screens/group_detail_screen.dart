@@ -2,6 +2,7 @@
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
@@ -11,6 +12,7 @@ import '../../../core/theme/pdf_components.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../expenses/create_expense_screen.dart';
 import '../../expenses/expense_read_screen.dart';
+import '../../expenses/recurring_expense_screen.dart';
 import '../../settlements/group_settlement_screen.dart';
 import '../../chat/group_chat_screen.dart';
 import '../models/group_member_model.dart';
@@ -19,6 +21,7 @@ import '../providers/group_provider.dart';
 import 'add_member_dialog.dart';
 import 'group_invite_dialog.dart';
 import 'group_settings_screen.dart';
+import 'group_order_screen.dart';
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final GroupModel group;
@@ -31,6 +34,7 @@ class GroupDetailScreen extends ConsumerStatefulWidget {
 
 class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   int _tab = 0;
+  int _expenseFilter = 0;
   int? _user;
   List<Map<String, dynamic>> _expenses = [];
   Map<String, dynamic> _debt = {};
@@ -75,6 +79,29 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   Future<void> _open(Widget screen) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
     if (mounted) _load();
+  }
+
+  void _copyGroupSummary() {
+    final total = _expenses.fold<num>(
+        0, (sum, e) => sum + (e['totalAmount'] as num? ?? 0));
+    final lines = <String>[
+      '=== TỔNG KẾT NHÓM: ${widget.group.name} ===',
+      'Tổng chi tiêu: ${money(total)} (${_expenses.length} khoản)',
+      '',
+      'Chi tiết khoản chi:',
+      for (final e in _expenses)
+        '- ${e['title']} (${e['expenseDate']}): ${money(e['totalAmount'])} — ${e['payerName']} trả',
+      '',
+      'Số dư của bạn:',
+      '- Bạn đang nợ: ${money(_debt['totalToPay'] ?? 0)}',
+      '- Bạn được nhận: ${money(_debt['totalToReceive'] ?? 0)}',
+    ];
+    Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Đã sao chép bảng tổng kết để dán vào Zalo/Messenger!'),
+      ),
+    );
   }
 
   Future<void> _leaveGroup() async {
@@ -188,6 +215,25 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
           CupertinoActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);
+              _copyGroupSummary();
+            },
+            child: const Text('Chia sẻ tổng kết nhóm'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _open(
+                RecurringExpenseScreen(
+                  groupId: int.parse(widget.group.id),
+                  groupName: widget.group.name,
+                ),
+              );
+            },
+            child: const Text('Khoản chi định kỳ'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.pop(ctx);
               GroupInviteDialog.show(context, widget.group);
             },
             child: const Text('Mã QR & Link mời nhóm'),
@@ -267,17 +313,6 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.qr_code_rounded, color: Colors.white),
-            tooltip: 'Mã QR & Link mời',
-            onPressed: () => GroupInviteDialog.show(context, widget.group),
-          ),
-          if (widget.group.isAdminOrOwner)
-            IconButton(
-              icon: const Icon(Icons.settings_outlined, color: Colors.white),
-              tooltip: 'Cài đặt nhóm',
-              onPressed: () => _open(GroupSettingsScreen(group: widget.group)),
-            ),
-          IconButton(
             icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
             tooltip: 'Tuỳ chọn',
             onPressed: _showMoreActions,
@@ -293,37 +328,41 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           children: [
-            // Hero Financial Summary Card theo phong cách Apple HIG
+            // Hero Financial Summary Card theo phong cách Midnight Navy
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.n0,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: AppDimensions.shadowSm,
+                gradient: const LinearGradient(
+                  colors: [AppColors.navy900, AppColors.navy800],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Tổng chi tiêu nhóm',
+                    'TỔNG CHI TIÊU NHÓM',
                     style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.n600,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 11,
+                      color: AppColors.n300,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.7,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     _loading ? '...' : money(total),
                     style: const TextStyle(
-                      color: AppColors.n800,
+                      color: AppColors.n0,
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.5,
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Divider(height: 1, color: AppColors.n200),
+                  Divider(height: 1, color: Colors.white.withValues(alpha: 0.14)),
                   const SizedBox(height: 14),
                   Row(
                     children: [
@@ -334,7 +373,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             const Text(
                               'Bạn đang nợ',
                               style: TextStyle(
-                                color: AppColors.n500,
+                                color: AppColors.n300,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -343,9 +382,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             Text(
                               money(_debt['totalToPay'] ?? 0),
                               style: const TextStyle(
-                                color: AppColors.error,
+                                color: Color(0xFFFF8A80),
                                 fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ],
@@ -354,7 +393,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       Container(
                         width: 1,
                         height: 36,
-                        color: AppColors.n200,
+                        color: Colors.white.withValues(alpha: 0.14),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -364,7 +403,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             const Text(
                               'Bạn được nhận',
                               style: TextStyle(
-                                color: AppColors.n500,
+                                color: AppColors.n300,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -373,9 +412,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             Text(
                               money(_debt['totalToReceive'] ?? 0),
                               style: const TextStyle(
-                                color: AppColors.success,
+                                color: Color(0xFF4ADE80),
                                 fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ],
@@ -415,8 +454,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                           icon: const Icon(Icons.payments_outlined, size: 18),
                           label: const Text('Thanh toán'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.p50,
-                            foregroundColor: AppColors.p500,
+                            backgroundColor: Colors.white.withValues(alpha: 0.14),
+                            foregroundColor: AppColors.n0,
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -428,6 +467,58 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.n0,
+                      foregroundColor: AppColors.navy900,
+                      side: const BorderSide(color: AppColors.n200),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => _open(
+                      GroupOrderScreen(
+                        groupId: int.parse(widget.group.id),
+                        groupName: widget.group.name,
+                      ),
+                    ),
+                    icon: const Icon(Icons.delivery_dining_rounded,
+                        size: 18, color: AppColors.p500),
+                    label: const Text('Đặt đơn Grab',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.n0,
+                      foregroundColor: AppColors.navy900,
+                      side: const BorderSide(color: AppColors.n200),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => _open(
+                      RecurringExpenseScreen(
+                        groupId: int.parse(widget.group.id),
+                        groupName: widget.group.name,
+                      ),
+                    ),
+                    icon: const Icon(Icons.repeat_rounded,
+                        size: 18, color: AppColors.p500),
+                    label: const Text('Chi định kỳ',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 18),
 
@@ -539,8 +630,45 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                     ],
                   ),
                 )
-              else
-                ..._expenses.map((e) {
+              else ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      for (final entry in const [
+                        (0, 'Tất cả'),
+                        (1, 'Chờ tôi duyệt'),
+                        (2, 'Cần xem lại'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(entry.$2),
+                            selected: _expenseFilter == entry.$1,
+                            selectedColor: AppColors.p50,
+                            onSelected: (_) =>
+                                setState(() => _expenseFilter = entry.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                ..._expenses.where((e) {
+                  if (_expenseFilter == 1) {
+                    final parts = e['participants'] as List? ?? [];
+                    return parts.any((p) =>
+                        p['userId'] == _user &&
+                        (p['approvalStatus']?.toString().toUpperCase() ??
+                                'PENDING') ==
+                            'PENDING');
+                  }
+                  if (_expenseFilter == 2) {
+                    return e['confirmationStatus']?.toString().toUpperCase() ==
+                        'DISPUTED';
+                  }
+                  return true;
+                }).map((e) {
                   final myShare = (e['participants'] as List)
                       .where((p) => p['userId'] == _user)
                       .fold<num>(0, (sum, p) => sum + (p['amount'] as num));
@@ -578,12 +706,57 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                           color: AppColors.n800,
                         ),
                       ),
-                      subtitle: Text(
-                        '${e['payerName']} đã trả • ${e['expenseDate']}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.n500,
-                        ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${e['payerName']} đã trả • ${e['expenseDate']}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.n500,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Builder(builder: (_) {
+                            final status = e['confirmationStatus']
+                                    ?.toString()
+                                    .toUpperCase() ??
+                                'PENDING_CONFIRMATION';
+                            final (label, bg, fg) = switch (status) {
+                              'CONFIRMED' => (
+                                  'Đã đồng thuận',
+                                  AppColors.successTint,
+                                  AppColors.success,
+                                ),
+                              'DISPUTED' => (
+                                  'Cần xem lại',
+                                  AppColors.errorTint,
+                                  AppColors.error,
+                                ),
+                              _ => (
+                                  'Chờ xác nhận',
+                                  AppColors.warningTint,
+                                  AppColors.warning,
+                                ),
+                            };
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: fg,
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
                       ),
                       trailing: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -612,6 +785,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                     ),
                   );
                 }),
+              ],
             ] else if (_tab == 1) ...[
               // Tab 1: Thành viên nhóm
               members.when(

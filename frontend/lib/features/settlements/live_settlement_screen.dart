@@ -221,6 +221,35 @@ class _GroupSettlementScreenState extends State<GroupSettlementScreen>
     await _load(silent: true);
   }
 
+  Future<void> _remindInChat(SettlementRecord record) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await dioClient.post(
+        '/groups/${record.groupId}/messages',
+        data: {
+          'content':
+              'Nhắc nhẹ: ${record.debtorName} ơi, mình có khoản ${money(record.amount)} cần tất toán nhé!',
+          'clientMessageId':
+              'remind-${record.id}-${DateTime.now().millisecondsSinceEpoch}',
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã gửi lời nhắc vào Chat nhóm!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không gửi được nhắc nhở: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _create(DebtEdge edge) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -246,318 +275,563 @@ class _GroupSettlementScreenState extends State<GroupSettlementScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-            title: Text(_tab == 0 ? 'Khoản nợ' : 'Kết quả xén nợ'),
-            actions: [
-              const NotificationBell(),
-              IconButton(
-                  onPressed: _loading ? null : _initialize,
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Tải lại')
-            ]),
-        body: (_loading && !_hasData)
-            ? const Center(child: CircularProgressIndicator())
-            : (_error != null && !_hasData)
-                ? Center(
-                    child: TextButton(
-                        onPressed: _initialize,
-                        child: Text('Không tải được công nợ. Thử lại')))
-                : _groups.isEmpty
-                    ? const Center(child: Text('Bạn chưa tham gia nhóm nào.'))
-                    : RefreshIndicator(
-                        onRefresh: () =>
-                            _load(silent: true, userInitiated: true),
-                        child: ListView(
-                            padding: const EdgeInsets.all(20),
-                            children: [
-                              if (widget.groupId == null) ...[
-                                DropdownButtonFormField<int>(
-                                    value: _groupId,
-                                    items: _groups
-                                        .map((g) => DropdownMenuItem(
-                                            value: (g['id'] as num).toInt(),
-                                            child: Text(g['name'])))
-                                        .toList(),
-                                    onChanged: (v) {
-                                      setState(() {
-                                        _groupId = v;
-                                        _debt = _smart = null;
-                                        _settlements = [];
-                                      });
-                                      _load();
-                                    }),
-                                const SizedBox(height: 20)
-                              ],
-                              if (_tab == 0) ...[
-                                Row(children: [
-                                  Expanded(
-                                      child: _totalBox('Tổng bạn cần trả',
-                                          _debt!.totalToPay, pdfRed)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                      child: _totalBox('Tổng bạn được nhận',
-                                          _debt!.totalToReceive, pdfGreen))
-                                ]),
-                                const SizedBox(height: 28),
-                                const Text('BẠN CẦN TRẢ',
-                                    style: TextStyle(
-                                        color: pdfMuted,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600)),
-                                const SizedBox(height: 12),
-                                if (_debt!.youOwe.isEmpty)
-                                  const Padding(
-                                      padding: EdgeInsets.all(16),
-                                      child: Text(
-                                          'Bạn không còn khoản phải trả.',
-                                          style: TextStyle(color: pdfMuted))),
-                                for (final e in _debt!.youOwe)
-                                  _debtCard(e.creditorName,
-                                      'Bạn trả ${e.creditorName}', -e.amount),
-                                const SizedBox(height: 20),
-                                const Text('BẠN SẼ NHẬN',
-                                    style: TextStyle(
-                                        color: pdfMuted,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600)),
-                                const SizedBox(height: 12),
-                                if (_debt!.owedToYou.isEmpty)
-                                  const Padding(
-                                      padding: EdgeInsets.all(16),
-                                      child: Text(
-                                          'Bạn không còn khoản cần nhận.',
-                                          style: TextStyle(color: pdfMuted))),
-                                for (final e in _debt!.owedToYou)
-                                  _debtCard(e.debtorName,
-                                      '${e.debtorName} trả bạn', e.amount),
-                              ] else ...[
-                                const Center(
-                                    child: CircleAvatar(
-                                        radius: 32,
-                                        backgroundColor: AppColors.successTint,
-                                        child: Icon(Icons.alt_route_rounded,
-                                            size: 30,
-                                            color: AppColors.success))),
-                                const SizedBox(height: 18),
-                                const Text('Đã tối ưu giao dịch!',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w800)),
-                                const SizedBox(height: 8),
-                                const Text(
-                                    'Gộp các khoản nợ chéo để giảm số lần thanh toán trong nhóm.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        color: pdfMuted, fontSize: 13)),
-                                const SizedBox(height: 22),
-                                Row(children: [
-                                  Expanded(
-                                      child: _countBox(
-                                          'Trước tối ưu',
-                                          _smart!.beforeTransactionCount,
-                                          false)),
-                                  const Padding(
-                                      padding: EdgeInsets.all(12),
-                                      child: Icon(Icons.arrow_forward,
-                                          color: pdfMuted, size: 18)),
-                                  Expanded(
-                                      child: _countBox('Sau tối ưu',
-                                          _smart!.afterTransactionCount, true))
-                                ]),
-                                const SizedBox(height: 24),
-                                if (_settlements.isNotEmpty) ...[
-                                  const Text('GIAO DỊCH THANH TOÁN',
-                                      style: TextStyle(
-                                          color: pdfMuted,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600)),
-                                  for (final r in _settlements) _recordCard(r),
-                                  const SizedBox(height: 16)
-                                ],
-                                const Text('ĐỀ XUẤT THANH TOÁN',
-                                    style: TextStyle(
-                                        color: pdfMuted,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600)),
-                                const SizedBox(height: 12),
-                                if (_smart!.suggestions.isEmpty)
-                                  const Text(
-                                      'Không còn công nợ cần thanh toán.',
-                                      style: TextStyle(color: pdfMuted)),
-                                for (final e in _smart!.suggestions.where((e) =>
-                                    !_settlements.any((s) =>
-                                        (s.status == 'PENDING' ||
-                                            s.status == 'PAID') &&
-                                        s.debtorId == e.debtorId &&
-                                        s.creditorId == e.creditorId)))
-                                  Card(
-                                      child: Padding(
-                                          padding: const EdgeInsets.all(14),
-                                          child: Column(children: [
-                                            Row(children: [
-                                              PersonBadge(e.debtorName),
-                                              const Padding(
-                                                  padding: EdgeInsets.symmetric(
-                                                      horizontal: 8),
-                                                  child: Icon(
-                                                      Icons.arrow_forward,
-                                                      size: 16,
-                                                      color: pdfPurple)),
-                                              PersonBadge(e.creditorName,
-                                                  color: pdfGreen),
-                                              const Spacer(),
-                                              Text(money(e.amount),
-                                                  style: const TextStyle(
-                                                      color: pdfPurple,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      fontSize: 14))
-                                            ]),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                                '${e.debtorName} trả ${e.creditorName}',
-                                                style: const TextStyle(
-                                                    color: pdfMuted,
-                                                    fontSize: 12)),
-                                            if (_userId == e.debtorId ||
-                                                _userId == e.creditorId)
-                                              TextButton(
-                                                  onPressed: _busy
-                                                      ? null
-                                                      : () => _create(e),
-                                                  child: Text(_userId ==
-                                                          e.debtorId
-                                                      ? 'Thanh toán'
-                                                      : 'Yêu cầu thanh toán'))
-                                          ]))),
-                              ],
-                            ])),
-        bottomNavigationBar: _loading || _groupId == null
-            ? null
-            : SafeArea(
-                child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: FilledButton(
-                        onPressed: () => setState(() => _tab = 1 - _tab),
-                        child: Text(_tab == 0 ? 'Xén nợ' : 'Về khoản nợ')))),
-      );
-  Widget _totalBox(String title, double amount, Color color) => Container(
-      padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.n50,
+      appBar: AppBar(
+        backgroundColor: AppColors.navy900,
+        foregroundColor: AppColors.n0,
+        title: const Text('Công nợ & Tất toán'),
+        actions: [
+          const NotificationBell(),
+          IconButton(
+            onPressed: _loading ? null : _initialize,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Tải lại',
+          ),
+        ],
+      ),
+      body: (_loading && !_hasData)
+          ? const Center(child: CircularProgressIndicator())
+          : (_error != null && !_hasData)
+              ? Center(
+                  child: TextButton(
+                    onPressed: _initialize,
+                    child: const Text('Không tải được công nợ. Thử lại'),
+                  ),
+                )
+              : _groups.isEmpty
+                  ? const Center(child: Text('Bạn chưa tham gia nhóm nào.'))
+                  : RefreshIndicator(
+                      onRefresh: () => _load(silent: true, userInitiated: true),
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          if (widget.groupId == null) ...[
+                            DropdownButtonFormField<int>(
+                              value: _groupId,
+                              decoration: InputDecoration(
+                                labelText: 'Chọn nhóm',
+                                filled: true,
+                                fillColor: AppColors.n0,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  borderSide: const BorderSide(color: AppColors.n200),
+                                ),
+                              ),
+                              items: _groups
+                                  .map((g) => DropdownMenuItem(
+                                        value: (g['id'] as num).toInt(),
+                                        child: Text(g['name']?.toString() ?? ''),
+                                      ))
+                                  .toList(),
+                              onChanged: (v) {
+                                setState(() {
+                                  _groupId = v;
+                                  _debt = _smart = null;
+                                  _settlements = [];
+                                });
+                                _load();
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          _buildHeroSummaryCard(),
+                          const SizedBox(height: 14),
+                          _buildSegmentedTabs(),
+                          const SizedBox(height: 16),
+                          if (_tab == 0)
+                            ..._buildActionableTab()
+                          else
+                            ..._buildOverviewHistoryTab(),
+                          const SizedBox(height: 24),
+                        ],
+                      ),
+                    ),
+    );
+  }
+
+  Widget _buildHeroSummaryCard() {
+    final toPay = _debt?.totalToPay ?? 0;
+    final toReceive = _debt?.totalToReceive ?? 0;
+    final net = toReceive - toPay;
+    final String headline;
+    final Color accent;
+    if (net.abs() < 1) {
+      headline = 'Bạn đã hết nợ trong nhóm';
+      accent = const Color(0xFF4ADE80);
+    } else if (net > 0) {
+      headline = '+${money(net)}';
+      accent = const Color(0xFF4ADE80);
+    } else {
+      headline = '-${money(net.abs())}';
+      accent = const Color(0xFFFF8A80);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-          color: color.withValues(alpha: .08),
-          borderRadius: BorderRadius.circular(16)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(fontSize: 11, color: color)),
-        const SizedBox(height: 8),
-        Text(money(amount),
+        gradient: const LinearGradient(
+          colors: [AppColors.navy900, AppColors.navy800],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'SỐ DƯ RÒNG CỦA BẠN',
             style: TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w800, color: color))
-      ]));
-  Widget _countBox(String title, int count, bool after) => Card(
-      color: after ? AppColors.successTint : Colors.white,
-      child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(children: [
+              color: AppColors.n300,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.7,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            headline,
+            style: TextStyle(
+              color: accent,
+              fontSize: net.abs() < 1 ? 20 : 28,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _miniMetric('Bạn cần trả', money(toPay), const Color(0xFFFF8A80)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _miniMetric('Bạn sẽ nhận', money(toReceive), const Color(0xFF4ADE80)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniMetric(String label, String value, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: AppColors.n300, fontSize: 11)),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildSegmentedTabs() {
+    final pendingCount = _settlements
+        .where((s) =>
+            (s.status == 'PENDING' && s.debtorId == _userId) ||
+            (s.status == 'PAID' && s.creditorId == _userId))
+        .length;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.n200,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _tabButton(
+              0,
+              pendingCount > 0 ? 'Cần xử lý ($pendingCount)' : 'Cần xử lý',
+            ),
+          ),
+          Expanded(child: _tabButton(1, 'Tối ưu & Lịch sử')),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabButton(int index, String label) {
+    final active = _tab == index;
+    return GestureDetector(
+      onTap: () => setState(() => _tab = index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? AppColors.n0 : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: active ? AppColors.navy900 : AppColors.n600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildActionableTab() {
+    final activeRecords = _settlements
+        .where((s) => s.status == 'PENDING' || s.status == 'PAID')
+        .toList();
+    final openSuggestions = (_smart?.suggestions ?? [])
+        .where((e) => !activeRecords.any(
+            (s) => s.debtorId == e.debtorId && s.creditorId == e.creditorId))
+        .toList();
+    final mySuggestions = openSuggestions
+        .where((e) => e.debtorId == _userId || e.creditorId == _userId)
+        .toList();
+
+    return [
+      if (activeRecords.isNotEmpty) ...[
+        const Text(
+          'GIAO DỊCH ĐANG CHỜ',
+          style: TextStyle(
+            color: AppColors.n500,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final r in activeRecords) _recordCard(r),
+        const SizedBox(height: 16),
+      ],
+      const Text(
+        'ĐỀ XUẤT THANH TOÁN CHO BẠN',
+        style: TextStyle(
+          color: AppColors.n500,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (mySuggestions.isEmpty && activeRecords.isEmpty)
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppColors.n0,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.n200),
+          ),
+          child: const Column(
+            children: [
+              Icon(Icons.check_circle_outline_rounded,
+                  size: 36, color: AppColors.success),
+              SizedBox(height: 8),
+              Text(
+                'Tuyệt vời! Bạn không có khoản nợ nào cần xử lý.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.n700),
+              ),
+            ],
+          ),
+        ),
+      for (final e in mySuggestions) _suggestionCard(e),
+    ];
+  }
+
+  List<Widget> _buildOverviewHistoryTab() {
+    final completedRecords =
+        _settlements.where((s) => s.status == 'CONFIRMED').toList();
+    final activeRecords = _settlements
+        .where((s) => s.status == 'PENDING' || s.status == 'PAID')
+        .toList();
+    final otherSuggestions = (_smart?.suggestions ?? [])
+        .where((e) => !activeRecords.any(
+            (s) => s.debtorId == e.debtorId && s.creditorId == e.creditorId))
+        .toList();
+
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: _countBox(
+              'Trước tối ưu',
+              _smart?.beforeTransactionCount ?? 0,
+              false,
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Icon(Icons.arrow_forward_rounded, color: AppColors.p500),
+          ),
+          Expanded(
+            child: _countBox(
+              'Sau tối ưu',
+              _smart?.afterTransactionCount ?? 0,
+              true,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 20),
+      const Text(
+        'CHI TIẾT CÔNG NỢ CỦA BẠN',
+        style: TextStyle(
+          color: AppColors.n500,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+        ),
+      ),
+      const SizedBox(height: 8),
+      if ((_debt?.youOwe ?? []).isEmpty && (_debt?.owedToYou ?? []).isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Text('Không có công nợ cá nhân trong nhóm.',
+              style: TextStyle(color: AppColors.n500)),
+        ),
+      for (final e in _debt?.youOwe ?? <DebtEdge>[])
+        _debtCard(e.creditorName, 'Bạn cần trả ${e.creditorName}', -e.amount),
+      for (final e in _debt?.owedToYou ?? <DebtEdge>[])
+        _debtCard(e.debtorName, '${e.debtorName} cần trả bạn', e.amount),
+      if (otherSuggestions.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        const Text(
+          'TẤT CẢ ĐỀ XUẤT XÉN NỢ NHÓM',
+          style: TextStyle(
+            color: AppColors.n500,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final e in otherSuggestions) _suggestionCard(e),
+      ],
+      if (completedRecords.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        const Text(
+          'LỊCH SỬ ĐÃ TẤT TOÁN',
+          style: TextStyle(
+            color: AppColors.n500,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final r in completedRecords) _recordCard(r),
+      ],
+    ];
+  }
+
+  Widget _suggestionCard(DebtEdge e) {
+    final isDebtor = _userId == e.debtorId;
+    final isCreditor = _userId == e.creditorId;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.n0,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.n200),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              PersonBadge(e.debtorName, color: AppColors.error),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.arrow_forward_rounded,
+                    size: 18, color: AppColors.p500),
+              ),
+              PersonBadge(e.creditorName, color: AppColors.success),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${e.debtorName} → ${e.creditorName}',
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Text(
+                money(e.amount),
+                style: const TextStyle(
+                  color: AppColors.navy900,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+          if (isDebtor || isCreditor) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: isDebtor ? AppColors.p500 : AppColors.navy900,
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                ),
+                onPressed: _busy ? null : () => _create(e),
+                icon: Icon(
+                  isDebtor ? Icons.qr_code_2_rounded : Icons.notifications_active_outlined,
+                  size: 18,
+                ),
+                label: Text(isDebtor ? 'Trả ngay (VietQR / Chuyển khoản)' : 'Gửi nhắc thanh toán'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _countBox(String title, int count, bool after) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: after ? AppColors.successTint : AppColors.n0,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: after ? AppColors.success.withValues(alpha: 0.3) : AppColors.n200),
+        ),
+        child: Column(
+          children: [
             Text(title,
                 style: TextStyle(
-                    fontSize: 11, color: after ? pdfGreen : pdfMuted)),
+                    fontSize: 11,
+                    color: after ? AppColors.success : AppColors.n500,
+                    fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             Text('$count giao dịch',
                 style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: after ? pdfGreen : AppColors.n800))
-          ])));
-  Widget _debtCard(String name, String subtitle, double amount) => Card(
-      child: ListTile(
-          leading: PersonBadge(name, color: amount < 0 ? pdfRed : pdfGreen),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: after ? AppColors.success : AppColors.navy900)),
+          ],
+        ),
+      );
+
+  Widget _debtCard(String name, String subtitle, double amount) => Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: AppColors.n0,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.n200),
+        ),
+        child: ListTile(
+          leading: PersonBadge(name, color: amount < 0 ? AppColors.error : AppColors.success),
           title: Text(name,
-              style:
-                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-          subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
-          trailing: Text('${amount > 0 ? '+' : ''}${money(amount)}',
-              style: TextStyle(
-                  color: amount < 0 ? pdfRed : pdfGreen,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700))));
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: AppColors.n500)),
+          trailing: Text(
+            '${amount > 0 ? '+' : ''}${money(amount)}',
+            style: TextStyle(
+              color: amount < 0 ? AppColors.error : AppColors.success,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      );
+
   Widget _recordCard(SettlementRecord record) {
     final canPay = record.status == 'PENDING' && record.debtorId == _userId;
     final canConfirm = record.status == 'PAID' && record.creditorId == _userId;
     final label = switch (record.status) {
       'PENDING' => 'Chờ người trả chuyển tiền',
       'PAID' => 'Chờ người nhận xác nhận',
-      'CONFIRMED' => 'Hoàn tất thanh toán',
+      'CONFIRMED' => 'Đã tất toán xong',
       _ => record.status,
     };
     final color = record.status == 'CONFIRMED'
         ? AppColors.success
         : record.status == 'PAID'
-            ? Colors.orange
+            ? AppColors.warning
             : AppColors.p500;
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: BorderSide(
-              color: record.status == 'PAID'
-                  ? Colors.orange
-                  : AppColors.n200)),
-      child: Padding(
-          padding: const EdgeInsets.all(18),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CircleAvatar(
-                  backgroundColor: AppColors.p50,
-                  child: Text(
-                      record.debtorName.isEmpty ? '?' : record.debtorName[0])),
-              const SizedBox(width: 10),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.n0,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: record.status == 'PAID' ? AppColors.warning : AppColors.n200,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              PersonBadge(record.debtorName, color: AppColors.p500),
+              const SizedBox(width: 8),
               Expanded(
-                  child: Text(
-                      '${record.debtorName}${record.debtorId == _userId ? ' (Bạn)' : ''} → ${record.creditorName}${record.creditorId == _userId ? ' (Bạn)' : ''}',
-                      style: const TextStyle(fontWeight: FontWeight.w600))),
-            ]),
-            Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(_currency.format(record.amount),
-                    style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.p500))),
-            const Divider(),
-            Wrap(
-                spacing: 16,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(label,
-                      style:
-                          TextStyle(color: color, fontWeight: FontWeight.w600)),
-                  if (canPay || canConfirm)
-                    FilledButton.icon(
-                        onPressed: _busy ? null : () => _openPayment(record),
-                        icon: Icon(canPay
-                            ? Icons.payments_outlined
-                            : Icons.verified_outlined),
-                        label: Text(
-                            canPay ? 'Thanh toán' : 'Xác nhận đã nhận tiền')),
-                ]),
-            if (record.status == 'PENDING' && record.creditorId == _userId)
-              Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                      'Bạn là người nhận. Chờ ${record.debtorName} chọn “Đã thanh toán”, sau đó bạn có thể xác nhận nhận tiền.',
-                      style: const TextStyle(color: Colors.black54))),
-            if (record.status == 'PAID' && record.debtorId == _userId)
-              const Padding(
-                  padding: EdgeInsets.only(top: 10),
-                  child: Text(
-                      'Bạn đã báo thanh toán. Công nợ được cập nhật khi người nhận xác nhận.',
-                      style: TextStyle(color: Colors.black54))),
-          ])),
+                child: Text(
+                  '${record.debtorName}${record.debtorId == _userId ? ' (Bạn)' : ''} → ${record.creditorName}${record.creditorId == _userId ? ' (Bạn)' : ''}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _currency.format(record.amount),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy900,
+            ),
+          ),
+          if (canPay || canConfirm) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: canPay ? AppColors.p500 : AppColors.success,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: _busy ? null : () => _openPayment(record),
+                icon: Icon(
+                  canPay ? Icons.qr_code_2_rounded : Icons.verified_outlined,
+                ),
+                label: Text(canPay ? 'Thanh toán / Hiện VietQR' : 'Xác nhận đã nhận tiền'),
+              ),
+            ),
+          ] else if (record.status == 'PENDING' && record.creditorId == _userId) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : () => _remindInChat(record),
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+                label: const Text('Nhắc trong Chat nhóm'),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -4,11 +4,13 @@
 
 package com.splitdebt.api.entity;
 
+import com.splitdebt.api.entity.enums.ApprovalStatus;
 import com.splitdebt.api.entity.enums.SplitType;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "expense_participants")
@@ -43,4 +45,15 @@ public class ExpenseParticipant {
 
     @Column(name = "weight", precision = 10, scale = 2)
     private BigDecimal weight;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", length = 20)
+    @Builder.Default
+    private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
+
+    @Column(name = "approval_comment", length = 500)
+    private String approvalComment;
+
+    @Column(name = "responded_at")
+    private LocalDateTime respondedAt;
 }

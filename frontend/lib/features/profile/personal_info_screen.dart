@@ -300,9 +300,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       appBar: AppBar(
         title: Text(
           _isEditing ? 'Chỉnh sửa hồ sơ' : 'Thông tin cá nhân',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppColors.n0,
+          ),
         ),
-        backgroundColor: AppColors.n100,
+        backgroundColor: AppColors.navy900,
+        foregroundColor: AppColors.n0,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: _isEditing
@@ -312,7 +317,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                   'Huỷ',
                   style: TextStyle(
                     fontSize: 15,
-                    color: AppColors.n700,
+                    color: AppColors.n200,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -322,13 +327,13 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
           if (!_isEditing)
             TextButton.icon(
               onPressed: () => setState(() => _isEditing = true),
-              icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.p500),
+              icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.n0),
               label: const Text(
                 'Sửa',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.p500,
+                  color: AppColors.n0,
                 ),
               ),
             )
@@ -339,14 +344,17 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.n0,
+                      ),
                     )
                   : const Text(
                       'Lưu',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.p500,
+                        color: Color(0xFF4ADE80),
                       ),
                     ),
             ),
@@ -474,8 +482,20 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
           Container(
             decoration: BoxDecoration(
               color: AppColors.n0,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: AppDimensions.shadowSm,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.n200.withValues(alpha: 0.7)),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.navy900.withValues(alpha: 0.08),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+                BoxShadow(
+                  color: AppColors.navy900.withValues(alpha: 0.04),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Column(
               children: [
@@ -517,6 +537,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                   hintText: 'Nhập họ tên',
                                   hintStyle: TextStyle(color: AppColors.n400),
                                   border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: UnderlineInputBorder(
+                                    borderSide: BorderSide(
+                                        color: AppColors.p500, width: 1.5),
+                                  ),
+                                  filled: false,
+                                  contentPadding:
+                                      EdgeInsets.symmetric(vertical: 6),
                                   isDense: true,
                                 ),
                               )
@@ -574,6 +602,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                   hintText: 'Nhập số điện thoại',
                                   hintStyle: TextStyle(color: AppColors.n400),
                                   border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: UnderlineInputBorder(
+                                    borderSide: BorderSide(
+                                        color: AppColors.p500, width: 1.5),
+                                  ),
+                                  filled: false,
+                                  contentPadding:
+                                      EdgeInsets.symmetric(vertical: 6),
                                   isDense: true,
                                 ),
                               )

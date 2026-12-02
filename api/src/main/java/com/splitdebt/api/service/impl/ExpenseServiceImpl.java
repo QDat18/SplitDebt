@@ -7,6 +7,8 @@ package com.splitdebt.api.service.impl;
 import com.splitdebt.api.dto.request.*;
 import com.splitdebt.api.dto.response.*;
 import com.splitdebt.api.entity.*;
+import com.splitdebt.api.entity.enums.ApprovalStatus;
+import com.splitdebt.api.entity.enums.ExpenseConfirmationStatus;
 import com.splitdebt.api.entity.enums.SettlementStatus;
 import com.splitdebt.api.entity.enums.SplitType;
 import com.splitdebt.api.entity.enums.GroupMemberStatus;
@@ -15,6 +17,7 @@ import com.splitdebt.api.exception.GroupPermissionException;
 import com.splitdebt.api.repository.*;
 import com.splitdebt.api.service.ExpenseService;
 import com.splitdebt.api.service.GroupAccessService;
+import com.splitdebt.api.service.NotificationService;
 import com.splitdebt.api.service.SettingService;
 import com.splitdebt.api.util.MoneySplitCalculator;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -41,6 +45,8 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final SettingService settingService;
     private final GroupAccessService groupAccessService;
     private final GroupMemberRepository groupMemberRepository;
+    private final GroupMessageRepository groupMessageRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -72,8 +78,10 @@ public class ExpenseServiceImpl implements ExpenseService {
 
         expense = expenseRepository.save(expense);
 
-        List<ExpenseParticipant> savedParticipants = processParticipants(expense, request);
+        processParticipants(expense, request);
         List<ExpenseItem> savedItems = processItems(expense, request);
+        List<ExpenseParticipant> savedParticipants = initializeParticipantApprovals(expense, currentUserId);
+        expense = expenseRepository.save(expense);
 
         return mapToExpenseResponse(expense, savedParticipants, savedItems);
     }
@@ -281,11 +289,14 @@ public class ExpenseServiceImpl implements ExpenseService {
         // TASK BE2-EXP-02: Lock logic for settled expenses
         checkIfExpenseIsLocked(expense);
 
+        BigDecimal oldTotal = expense.getTotalAmount();
+
         expense.setTitle(request.getTitle());
         expense.setDescription(request.getDescription());
         expense.setTotalAmount(request.getTotalAmount());
         expense.setExpenseDate(request.getExpenseDate());
         expense.setReceiptUrl(request.getReceiptUrl());
+        expense.setEditedAt(LocalDateTime.now());
         expense.setPayer(userRepository.findById(request.getPayerId())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người thanh toán")));
 
@@ -304,10 +315,126 @@ public class ExpenseServiceImpl implements ExpenseService {
         }
         expenseItemRepository.deleteByExpenseId(id);
 
-        List<ExpenseParticipant> savedParticipants = processParticipants(expense, request);
+        processParticipants(expense, request);
         List<ExpenseItem> savedItems = processItems(expense, request);
+        List<ExpenseParticipant> savedParticipants = initializeParticipantApprovals(expense, currentUserId);
+        expense = expenseRepository.save(expense);
+
+        recordExpenseUpdatedInChat(expense, currentUserId, oldTotal);
 
         return mapToExpenseResponse(expense, savedParticipants, savedItems);
+    }
+
+    @Override
+    @Transactional
+    public ExpenseResponse confirmExpense(Long id, ConfirmExpenseRequest request, Long currentUserId) {
+        if (request == null || request.getStatus() == null || request.getStatus() == ApprovalStatus.PENDING) {
+            throw new IllegalArgumentException("Trạng thái xác nhận phải là APPROVED hoặc REJECTED");
+        }
+        String trimmedComment = request.getComment() == null ? null : request.getComment().trim();
+        if (request.getStatus() == ApprovalStatus.REJECTED && (trimmedComment == null || trimmedComment.isEmpty())) {
+            throw new IllegalArgumentException("Vui lòng nhập lý do không đồng ý");
+        }
+
+        Expense expense = expenseRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Khong tim thay khoản chi tieu voi ID: " + id));
+        groupAccessService.requireActiveMember(expense.getGroup().getId(), currentUserId);
+
+        List<ExpenseParticipant> participants = expenseParticipantRepository.findByExpenseId(id);
+        ExpenseParticipant target = participants.stream()
+                .filter(p -> p.getUser().getId().equals(currentUserId))
+                .findFirst()
+                .orElseThrow(() -> new GroupPermissionException("Bạn không thuộc danh sách chia tiền của khoản chi này"));
+
+        target.setApprovalStatus(request.getStatus());
+        target.setApprovalComment(trimmedComment != null && !trimmedComment.isEmpty() ? trimmedComment : null);
+        target.setRespondedAt(LocalDateTime.now());
+        expenseParticipantRepository.save(target);
+
+        expense.setConfirmationStatus(computeConfirmationStatus(participants));
+        expense = expenseRepository.save(expense);
+
+        if (request.getStatus() == ApprovalStatus.REJECTED
+                && !expense.getPayer().getId().equals(currentUserId)) {
+            notificationService.createAndPush(
+                    expense.getPayer(),
+                    "Khoản chi cần xem lại",
+                    target.getUser().getFullName() + " không đồng ý khoản chi \""
+                            + expense.getTitle() + "\": " + trimmedComment,
+                    "EXPENSE_DISPUTED",
+                    Map.of(
+                            "groupId", String.valueOf(expense.getGroup().getId()),
+                            "expenseId", String.valueOf(expense.getId())
+                    )
+            );
+        }
+
+        List<ExpenseItem> items = expenseItemRepository.findByExpenseId(id);
+        return mapToExpenseResponse(expense, participants, items);
+    }
+
+    private List<ExpenseParticipant> initializeParticipantApprovals(Expense expense, Long actorUserId) {
+        List<ExpenseParticipant> participants = expenseParticipantRepository.findByExpenseId(expense.getId());
+        LocalDateTime now = LocalDateTime.now();
+        for (ExpenseParticipant p : participants) {
+            boolean isActor = p.getUser().getId().equals(actorUserId);
+            p.setApprovalStatus(isActor ? ApprovalStatus.APPROVED : ApprovalStatus.PENDING);
+            p.setApprovalComment(null);
+            p.setRespondedAt(isActor ? now : null);
+        }
+        expenseParticipantRepository.saveAll(participants);
+        expense.setConfirmationStatus(computeConfirmationStatus(participants));
+        return participants;
+    }
+
+    private ExpenseConfirmationStatus computeConfirmationStatus(List<ExpenseParticipant> participants) {
+        if (participants.isEmpty()) {
+            return ExpenseConfirmationStatus.PENDING_CONFIRMATION;
+        }
+        boolean hasRejected = participants.stream()
+                .anyMatch(p -> p.getApprovalStatus() == ApprovalStatus.REJECTED);
+        if (hasRejected) {
+            return ExpenseConfirmationStatus.DISPUTED;
+        }
+        boolean allApproved = participants.stream()
+                .allMatch(p -> p.getApprovalStatus() == ApprovalStatus.APPROVED);
+        return allApproved
+                ? ExpenseConfirmationStatus.CONFIRMED
+                : ExpenseConfirmationStatus.PENDING_CONFIRMATION;
+    }
+
+    private void recordExpenseUpdatedInChat(Expense expense, Long editorUserId, BigDecimal oldTotal) {
+        User editor = userRepository.findById(editorUserId).orElse(null);
+        if (editor == null) return;
+        String text = String.format(
+                "[Hệ thống] %s đã chỉnh sửa khoản chi \"%s\" (%s → %sđ). Mời mọi người xác nhận lại.",
+                editor.getFullName(),
+                expense.getTitle(),
+                oldTotal.stripTrailingZeros().toPlainString(),
+                expense.getTotalAmount().stripTrailingZeros().toPlainString()
+        );
+        groupMessageRepository.save(GroupMessage.builder()
+                .group(expense.getGroup())
+                .sender(editor)
+                .content(text)
+                .clientMessageId(UUID.randomUUID().toString())
+                .build());
+
+        List<ExpenseParticipant> participants = expenseParticipantRepository.findByExpenseId(expense.getId());
+        for (ExpenseParticipant p : participants) {
+            if (!p.getUser().getId().equals(editorUserId)) {
+                notificationService.createAndPush(
+                        p.getUser(),
+                        "Khoản chi đã được chỉnh sửa",
+                        editor.getFullName() + " vừa cập nhật \"" + expense.getTitle() + "\". Vui lòng xác nhận lại.",
+                        "EXPENSE_UPDATED",
+                        Map.of(
+                                "groupId", String.valueOf(expense.getGroup().getId()),
+                                "expenseId", String.valueOf(expense.getId())
+                        )
+                );
+            }
+        }
     }
 
     @Override
@@ -457,6 +584,9 @@ public class ExpenseServiceImpl implements ExpenseService {
                         .amount(p.getAmount())
                         .percentage(p.getPercentage())
                         .weight(p.getWeight())
+                        .approvalStatus(p.getApprovalStatus() != null ? p.getApprovalStatus() : ApprovalStatus.PENDING)
+                        .approvalComment(p.getApprovalComment())
+                        .respondedAt(p.getRespondedAt())
                         .build())
                 .collect(Collectors.toList());
 
@@ -499,6 +629,10 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .totalAmount(expense.getTotalAmount())
                 .expenseDate(expense.getExpenseDate())
                 .receiptUrl(expense.getReceiptUrl())
+                .confirmationStatus(expense.getConfirmationStatus() != null
+                        ? expense.getConfirmationStatus()
+                        : ExpenseConfirmationStatus.PENDING_CONFIRMATION)
+                .editedAt(expense.getEditedAt())
                 .createdAt(expense.getCreatedAt())
                 .updatedAt(expense.getUpdatedAt())
                 .participants(participantResponses)

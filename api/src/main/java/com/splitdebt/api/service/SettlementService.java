@@ -542,7 +542,19 @@ public class SettlementService {
 
                 settlement.getPaidAt(),
 
-                settlement.getConfirmedAt()
+                settlement.getConfirmedAt(),
+
+                settlement.getCreditor().getBankBin(),
+
+                settlement.getCreditor().getBankAccountNumber(),
+
+                settlement.getCreditor().getBankAccountName(),
+
+                settlement.getCreditor().getMomoPhone(),
+
+                settlement.getRequestedAt() != null
+                        ? settlement.getRequestedAt().plusMinutes(15)
+                        : null
         );
     }
 

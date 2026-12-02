@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_strings.dart';
+import '../../../core/navigation/qr_scanner_screen.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/motion_kit.dart';
@@ -112,58 +113,23 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen>
     final groupsAsync = ref.watch(userGroupsProvider);
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppColors.n50,
       appBar: AppBar(
-        title: Text(context.tr('Nhóm', 'Groups')),
-        backgroundColor: Colors.transparent,
+        title: Text(
+          context.tr('Nhóm', 'Groups'),
+          style: const TextStyle(color: AppColors.n0, fontWeight: FontWeight.w700),
+        ),
+        backgroundColor: AppColors.navy900,
+        foregroundColor: AppColors.n0,
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: [
           const NotificationBell(),
           IconButton(
-            icon: Icon(
-              _isSearching ? Icons.close_rounded : Icons.search_rounded,
-              color: AppColors.n800,
-            ),
-            tooltip: _isSearching
-                ? context.tr('Đóng tìm kiếm', 'Close search')
-                : context.tr('Tìm kiếm nhóm', 'Search groups'),
-            onPressed: () {
-              setState(() {
-                _isSearching = !_isSearching;
-                if (!_isSearching) {
-                  _searchController.clear();
-                  _searchQuery = '';
-                }
-              });
-            },
-          ),
-          IconButton(
-            icon: const Icon(
-              Icons.group_add_outlined,
-              color: AppColors.p500,
-              size: 24,
-            ),
-            tooltip: context.tr('Tham gia nhóm', 'Join group'),
-            onPressed: () async {
-              final joinedGroup = await JoinGroupDialog.show(context);
-              if (joinedGroup != null && mounted) {
-                await Navigator.of(context).push(
-                  fintechRoute(GroupDetailScreen(group: joinedGroup)),
-                );
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(
-              Icons.add_rounded,
-              color: AppColors.p500,
-              size: 28,
-            ),
+            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.n0),
             tooltip: context.tr('Tạo nhóm mới', 'Create group'),
             onPressed: _openCreateGroupDialog,
           ),
-          const SizedBox(width: 4),
         ],
       ),
       body: SafeArea(
@@ -171,51 +137,106 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen>
           onRefresh: () => ref.read(userGroupsProvider.notifier).fetchGroups(),
           child: Column(
             children: [
-              // Thanh tìm kiếm phong cách iOS xuất hiện mượt mà khi mở tìm kiếm
-              if (_isSearching)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Container(
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.n0,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: AppDimensions.shadowSm,
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      autofocus: true,
-                      style: const TextStyle(fontSize: 15, color: AppColors.n800),
-                      onChanged: (val) => setState(
-                        () => _searchQuery = val.trim().toLowerCase(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Column(
+                  children: [
+                    Container(
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.n0,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.n200),
                       ),
-                      decoration: InputDecoration(
-                        hintText: 'Tìm kiếm theo tên nhóm...',
-                        hintStyle: const TextStyle(fontSize: 14, color: AppColors.n500),
-                        prefixIcon: const Icon(
-                          Icons.search_rounded,
-                          size: 20,
-                          color: AppColors.n500,
+                      child: TextField(
+                        controller: _searchController,
+                        style: const TextStyle(fontSize: 14, color: AppColors.n800),
+                        onChanged: (val) => setState(
+                          () => _searchQuery = val.trim().toLowerCase(),
                         ),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(
-                                  Icons.clear_rounded,
-                                  size: 18,
-                                  color: AppColors.n500,
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: InputDecoration(
+                          hintText: 'Tìm nhanh theo tên nhóm...',
+                          hintStyle: const TextStyle(fontSize: 13.5, color: AppColors.n500),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: AppColors.n500,
+                          ),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.clear_rounded,
+                                    size: 18,
+                                    color: AppColors.n500,
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: AppColors.n0,
+                              foregroundColor: AppColors.navy900,
+                              side: const BorderSide(color: AppColors.n200),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const QrScannerScreen(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.qr_code_scanner_rounded,
+                                size: 18, color: AppColors.p500),
+                            label: const Text('Quét QR',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: AppColors.n0,
+                              foregroundColor: AppColors.navy900,
+                              side: const BorderSide(color: AppColors.n200),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () async {
+                              final joinedGroup = await JoinGroupDialog.show(context);
+                              if (joinedGroup != null && mounted) {
+                                await Navigator.of(context).push(
+                                  fintechRoute(GroupDetailScreen(group: joinedGroup)),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.group_add_outlined,
+                                size: 18, color: AppColors.p500),
+                            label: const Text('Nhập mã mời',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
+              ),
 
               // Group List States
               Expanded(

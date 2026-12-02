@@ -64,7 +64,13 @@ enum SplitMode { equal, amount, percent, weight, item }
 class CreateExpenseScreen extends ConsumerStatefulWidget {
   final int? groupId;
   final bool isActive;
-  const CreateExpenseScreen({super.key, this.groupId, this.isActive = true});
+  final Map<String, dynamic>? editingExpense;
+  const CreateExpenseScreen({
+    super.key,
+    this.groupId,
+    this.isActive = true,
+    this.editingExpense,
+  });
 
   @override
   ConsumerState<CreateExpenseScreen> createState() =>
@@ -142,12 +148,29 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
   // Ảnh hóa đơn đính kèm (giả lập)
   bool _hasReceipt = false;
   bool _isOcrScanning = false;
+  bool _appliedEditingExpense = false;
+
+  bool get _isEditing => widget.editingExpense != null;
 
   @override
   void initState() {
     super.initState();
 
     _selectedCategory = _categories.first;
+    final editing = widget.editingExpense;
+    if (editing != null) {
+      _groupId = (editing['groupId'] as num?)?.toInt() ?? widget.groupId;
+      _titleController.text = editing['title']?.toString() ?? '';
+      _noteController.text = editing['description']?.toString() ?? '';
+      final total = (editing['totalAmount'] as num?)?.toDouble() ?? 0;
+      if (total > 0) {
+        _amountController.text = NumberFormat('#,###', 'vi_VN').format(total.round());
+      }
+      final dateStr = editing['expenseDate']?.toString();
+      if (dateStr != null && dateStr.isNotEmpty) {
+        _expenseDate = DateTime.tryParse(dateStr) ?? DateTime.now();
+      }
+    }
 
     _members = [];
     _loadGroups();
@@ -233,6 +256,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
           ? '$currentId'
           : (_members.isEmpty ? '' : _members.first.id);
       _items = [];
+      _applyEditingExpenseIfNeeded();
       _initPercentControllers();
       _recalculateSplit();
       setState(() => _loadingMembers = false);
@@ -242,6 +266,66 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
           _loadError = '$error';
           _loadingMembers = false;
         });
+    }
+  }
+
+  void _applyEditingExpenseIfNeeded() {
+    final editing = widget.editingExpense;
+    if (editing == null || _appliedEditingExpense) return;
+    _appliedEditingExpense = true;
+
+    final payerId = editing['payerId']?.toString();
+    if (payerId != null && _members.any((m) => m.id == payerId)) {
+      _payerId = payerId;
+    }
+
+    final rawParts = (editing['participants'] as List? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    if (rawParts.isNotEmpty) {
+      final splitStr = rawParts.first['splitType']?.toString().toUpperCase();
+      _splitMode = switch (splitStr) {
+        'AMOUNT' => SplitMode.amount,
+        'PERCENTAGE' || 'PERCENT' => SplitMode.percent,
+        'WEIGHT' => SplitMode.weight,
+        'ITEM' => SplitMode.item,
+        _ => SplitMode.equal,
+      };
+      final byUserId = {
+        for (final p in rawParts) p['userId'].toString(): p,
+      };
+      for (final m in _members) {
+        final matched = byUserId[m.id];
+        if (matched != null) {
+          m.isSelected = true;
+          m.amount = (matched['amount'] as num?)?.toDouble() ?? 0.0;
+          m.percentage = (matched['percentage'] as num?)?.toDouble() ?? 0.0;
+          m.weight = (matched['weight'] as num?)?.toDouble() ?? 1.0;
+        } else {
+          m.isSelected = false;
+        }
+      }
+    }
+
+    final rawItems = (editing['items'] as List? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    if (rawItems.isNotEmpty) {
+      _items = rawItems.asMap().entries.map((entry) {
+        final item = entry.value;
+        final totalPrice = (item['totalPrice'] as num?)?.toDouble() ??
+            (((item['unitPrice'] as num?)?.toDouble() ?? 0) *
+                ((item['quantity'] as num?)?.toDouble() ?? 1));
+        final assigned = (item['participants'] as List? ?? [])
+            .map((p) => (p as Map)['userId'].toString())
+            .toList();
+        return ExpenseItemDetail(
+          id: item['id']?.toString() ?? 'edit_${entry.key}',
+          name: item['itemName']?.toString() ?? '',
+          price: totalPrice,
+          assignedMemberIds: assigned,
+        );
+      }).toList();
     }
   }
 
@@ -270,7 +354,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
     }
     setState(() => _saving = true);
     try {
-      await ApiClient.post('/v1/expenses', {
+      final payload = <String, dynamic>{
         'groupId': _groupId,
         'payerId': int.parse(_payerId),
         'title': _titleController.text.trim(),
@@ -297,7 +381,25 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                         .toList(),
                   })
               .toList(),
-      });
+      };
+      if (_isEditing) {
+        final updated = await ApiClient.put(
+          '/v1/expenses/${widget.editingExpense!['id']}',
+          payload,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã cập nhật khoản chi và gửi lại yêu cầu xác nhận.'),
+          ),
+        );
+        Navigator.pop(
+          context,
+          updated is Map ? Map<String, dynamic>.from(updated) : null,
+        );
+        return;
+      }
+      await ApiClient.post('/v1/expenses', payload);
       if (!mounted) return;
       _titleController.clear();
       _amountController.clear();
@@ -673,7 +775,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
 
   // --- APP BAR VỚI BADGE NHÓM DU LỊCH ---
   PreferredSizeWidget _buildAppBar(BuildContext context) =>
-      AppBar(title: const Text('Thêm khoản chi'));
+      AppBar(title: Text(_isEditing ? 'Chỉnh sửa khoản chi' : 'Thêm khoản chi'));
 
   // --- CARD Ô NHẬP TỔNG SỐ TIỀN & PHÍM NGHỆ THUẬT ---
   Widget _buildAmountInputCard() =>
@@ -1637,5 +1739,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
               width: double.infinity,
               child: FilledButton(
                   onPressed: _saving ? null : _saveExpense,
-                  child: Text(_saving ? 'Đang lưu...' : 'Lưu khoản chi')))));
+                  child: Text(_saving
+                      ? 'Đang lưu...'
+                      : (_isEditing ? 'Cập nhật khoản chi' : 'Lưu khoản chi'))))));
 }

@@ -4,6 +4,7 @@
 
 package com.splitdebt.api.dto.response;
 
+import com.splitdebt.api.entity.enums.ExpenseConfirmationStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -47,6 +48,10 @@ public class ExpenseResponse {
     private LocalDate expenseDate;
 
     private String receiptUrl;
+
+    private ExpenseConfirmationStatus confirmationStatus;
+
+    private LocalDateTime editedAt;
 
     private LocalDateTime createdAt;
 
