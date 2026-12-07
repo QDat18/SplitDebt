@@ -9,6 +9,7 @@ import '../../data/repositories/auth_repository.dart';
 import 'providers/auth_provider.dart';
 import '../groups/providers/group_provider.dart';
 import '../legal/reconsent_screen.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 import '../../main_layout_screen.dart';
 
@@ -23,6 +24,63 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+
+  Future<void> _onAuthSuccess() async {
+    ref.invalidate(userGroupsProvider);
+    final consent = await AuthRepository().fetchConsentStatus();
+    if (!mounted) return;
+    if (consent?.reconsentRequired == true) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const ReconsentScreen(),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đăng nhập thành công!')),
+    );
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const MainLayoutScreen(),
+      ),
+    );
+  }
+
+  Future<void> _openForgotPassword() async {
+    final resetEmail = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _emailController.text.trim(),
+        ),
+      ),
+    );
+    if (resetEmail != null && resetEmail.isNotEmpty && mounted) {
+      _emailController.text = resetEmail;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đặt lại mật khẩu thành công! Hãy đăng nhập với mật khẩu mới.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    final success = await ref.read(authProvider.notifier).loginWithGoogle();
+    if (!mounted) return;
+    if (success) {
+      await _onAuthSuccess();
+    } else {
+      final err = ref.read(authProvider).error;
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err.toString().replaceAll('Exception: ', ''))),
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -124,9 +182,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {
-                    // Navigate to forgot password
-                  },
+                  onPressed: authState.isLoading ? null : _openForgotPassword,
                   child: const Text(
                     'Quên mật khẩu?',
                     style: TextStyle(
@@ -160,27 +216,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             .login(email, password);
                         if (mounted) {
                           if (success) {
-                            ref.invalidate(userGroupsProvider);
-                            final consent = await AuthRepository().fetchConsentStatus();
-                            if (!mounted) return;
-                            if (consent?.reconsentRequired == true) {
-                              Navigator.of(context).pushAndRemoveUntil(
-                                MaterialPageRoute(
-                                  builder: (_) => const ReconsentScreen(),
-                                ),
-                                (route) => false,
-                              );
-                              return;
-                            }
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Đăng nhập thành công!')),
-                            );
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(
-                                builder: (_) => const MainLayoutScreen(),
-                              ),
-                            );
+                            await _onAuthSuccess();
                           } else {
                             final errorMsg = ref
                                     .read(authProvider)
@@ -222,9 +258,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
               // Google Login
               OutlinedButton.icon(
-                onPressed: () {
-                  // Perform Google login
-                },
+                onPressed: authState.isLoading ? null : _handleGoogleLogin,
                 icon: const Icon(Icons.g_mobiledata,
                     size: 28, color: Colors.black87),
                 label: const Text(

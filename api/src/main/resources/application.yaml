@@ -23,6 +23,18 @@ spring:
       ddl-auto: update
     show-sql: false
 
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
 server:
   port: ${PORT:8081}
   forward-headers-strategy: framework
@@ -58,6 +70,9 @@ app:
   legal:
     terms-version: ${LEGAL_TERMS_VERSION:2026-11-26}
     privacy-version: ${LEGAL_PRIVACY_VERSION:2026-11-26}
+  mail:
+    from: ${MAIL_FROM:no-reply@splitdebt.local}
+    dev-otp-preview: ${MAIL_DEV_OTP_PREVIEW:false}
 
 springdoc:
   api-docs:

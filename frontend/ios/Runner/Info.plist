@@ -70,6 +70,14 @@
 				<string>splitdebt</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.463295189623-3fb3ndau37j4ob112r77c7g35a8hbn12</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
