@@ -12,8 +12,16 @@ import com.splitdebt.api.dto.settlement.ConfirmSettlementRequest;
 import com.splitdebt.api.dto.settlement.SettlementDto;
 import com.splitdebt.api.dto.settlement.SmartSettlementDto;
 
+import com.splitdebt.api.entity.GroupMessage;
+import com.splitdebt.api.entity.Settlement;
+import com.splitdebt.api.entity.User;
+import com.splitdebt.api.entity.enums.SettlementStatus;
+import com.splitdebt.api.exception.GroupPermissionException;
+import com.splitdebt.api.repository.GroupMessageRepository;
+import com.splitdebt.api.repository.SettlementRepository;
 import com.splitdebt.api.service.DebtCalculationService;
 import com.splitdebt.api.service.GroupAccessService;
+import com.splitdebt.api.service.NotificationService;
 import com.splitdebt.api.service.SettlementService;
 import com.splitdebt.api.service.SmartSettlementService;
 
@@ -21,9 +29,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.RoundingMode;
+import java.text.NumberFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 @Tag(name = "4. Settlements & Debts", description = "Các API tính toán công nợ, quyết toán nợ thông minh (Smart Settlement)")
 @RestController
@@ -38,6 +52,12 @@ public class DebtSettlementController {
     private final SmartSettlementService smartSettlementService;
 
     private final SettlementService settlementService;
+
+    private final SettlementRepository settlementRepository;
+
+    private final GroupMessageRepository groupMessageRepository;
+
+    private final NotificationService notificationService;
 
     private final com.splitdebt.api.repository.UserRepository userRepository;
 
@@ -192,5 +212,76 @@ public class DebtSettlementController {
                         "Thanh toán đã hoàn tất"
                 )
         );
+    }
+
+    @PostMapping("/settlements/{settlementId}/nudge")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, String>>> nudgeSettlement(
+            @PathVariable Long groupId,
+            @PathVariable Long settlementId,
+            @RequestBody(required = false) Map<String, String> body
+    ) {
+        Long userId = currentUserId();
+        groupAccessService.requireActiveMember(groupId, userId);
+
+        Settlement settlement = settlementRepository.findWithRelationsById(settlementId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy giao dịch quyết toán"));
+        if (!settlement.getGroup().getId().equals(groupId)) {
+            throw new IllegalArgumentException("Giao dịch không thuộc nhóm này");
+        }
+        if (settlement.getStatus() != SettlementStatus.PENDING) {
+            throw new IllegalArgumentException("Chỉ gửi nhắc nhở khi khoản quyết toán đang chờ thanh toán");
+        }
+        if (!settlement.getCreditor().getId().equals(userId)) {
+            throw new GroupPermissionException("Chỉ chủ nợ của khoản này mới được gửi nhắc nhở");
+        }
+
+        String rawTone = body != null ? body.get("tone") : null;
+        String tone = (rawTone != null && !rawTone.isBlank())
+                ? rawTone.trim().toUpperCase(Locale.ROOT)
+                : "POLITE";
+
+        NumberFormat nf = NumberFormat.getNumberInstance(Locale.US);
+        nf.setMaximumFractionDigits(0);
+        String amountText = nf.format(settlement.getAmount().setScale(0, RoundingMode.HALF_UP)) + " đ";
+        String debtorName = settlement.getDebtor().getFullName();
+        String creditorName = settlement.getCreditor().getFullName();
+
+        String message = switch (tone) {
+            case "FUNNY" -> "🤖 [SplitDebt] Ting ting! Vũ trụ gửi tín hiệu nhắc "
+                    + debtorName + " chốt đơn " + amountText + " cho " + creditorName
+                    + " để giữ vững phong độ thanh toán siêu tốc nhé 😄";
+            case "URGENT" -> "🤖 [SplitDebt] Chốt sổ gấp: Khoản " + amountText + " gửi "
+                    + creditorName + " đang chờ " + debtorName
+                    + " hoàn tất. Mở VietQR xử lý trong 10 giây nhé!";
+            default -> "🤖 [SplitDebt] Nhắc nhẹ thân thiện: " + debtorName
+                    + " có khoản " + amountText + " cần chuyển cho " + creditorName
+                    + ". Vào mục Quyết toán để quét VietQR nha!";
+        };
+
+        User sender = userRepository.findById(userId).orElseThrow();
+        groupMessageRepository.save(GroupMessage.builder()
+                .group(settlement.getGroup())
+                .sender(sender)
+                .content(message)
+                .clientMessageId(UUID.randomUUID().toString())
+                .build());
+
+        notificationService.createAndPush(
+                settlement.getDebtor(),
+                "SplitDebt nhắc nhẹ công nợ",
+                message,
+                "SETTLEMENT_NUDGE",
+                Map.of(
+                        "groupId", String.valueOf(groupId),
+                        "settlementId", String.valueOf(settlementId),
+                        "tone", tone
+                )
+        );
+
+        return ResponseEntity.ok(ApiResponse.success(
+                Map.of("message", message, "tone", tone),
+                "Đã gửi nhắc nhở vào Chat nhóm"
+        ));
     }
 }

@@ -22,6 +22,7 @@ import 'add_member_dialog.dart';
 import 'group_invite_dialog.dart';
 import 'group_settings_screen.dart';
 import 'group_order_screen.dart';
+import 'group_fund_screen.dart';
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final GroupModel group;
@@ -79,6 +80,112 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   Future<void> _open(Widget screen) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
     if (mounted) _load();
+  }
+
+  Widget _quickActionCard({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: AppColors.n0,
+          foregroundColor: AppColors.navy900,
+          side: const BorderSide(color: AppColors.n200),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: AppColors.p500),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addGuestMember() async {
+    final ctrl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Thêm Khách (không cần tài khoản)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Nhập tên bạn bè chưa cài SplitDebt để chia tiền chung và gửi link hóa đơn công khai kèm VietQR.',
+              style: TextStyle(fontSize: 13, color: AppColors.n600),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Tên khách',
+                hintText: 'Ví dụ: Minh (bạn Hùng)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final text = ctrl.text.trim();
+              if (text.isEmpty) return;
+              Navigator.pop(ctx, text);
+            },
+            child: const Text('Thêm khách'),
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    ctrl.dispose();
+
+    if (name == null || name.isEmpty || !mounted) return;
+    try {
+      await dioClient.post(
+        '/groups/${widget.group.id}/guests',
+        data: {'fullName': name},
+      );
+      ref.invalidate(groupMembersProvider(widget.group.id));
+      ref.invalidate(userGroupsProvider);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Đã thêm "$name (Khách)" vào nhóm!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Không thêm được khách: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
   }
 
   void _copyGroupSummary() {
@@ -212,6 +319,13 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       builder: (ctx) => CupertinoActionSheet(
         title: Text(widget.group.name),
         actions: [
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _addGuestMember();
+            },
+            child: const Text('Thêm Khách (không cần tài khoản)'),
+          ),
           CupertinoActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);
@@ -471,51 +585,36 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AppColors.n0,
-                      foregroundColor: AppColors.navy900,
-                      side: const BorderSide(color: AppColors.n200),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                _quickActionCard(
+                  icon: Icons.delivery_dining_rounded,
+                  label: 'Đặt đơn Grab',
+                  onTap: () => _open(
+                    GroupOrderScreen(
+                      groupId: int.parse(widget.group.id),
+                      groupName: widget.group.name,
                     ),
-                    onPressed: () => _open(
-                      GroupOrderScreen(
-                        groupId: int.parse(widget.group.id),
-                        groupName: widget.group.name,
-                      ),
-                    ),
-                    icon: const Icon(Icons.delivery_dining_rounded,
-                        size: 18, color: AppColors.p500),
-                    label: const Text('Đặt đơn Grab',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AppColors.n0,
-                      foregroundColor: AppColors.navy900,
-                      side: const BorderSide(color: AppColors.n200),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                const SizedBox(width: 8),
+                _quickActionCard(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Quỹ nhóm',
+                  onTap: () => _open(
+                    GroupFundScreen(
+                      groupId: int.parse(widget.group.id),
+                      groupName: widget.group.name,
                     ),
-                    onPressed: () => _open(
-                      RecurringExpenseScreen(
-                        groupId: int.parse(widget.group.id),
-                        groupName: widget.group.name,
-                      ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _quickActionCard(
+                  icon: Icons.repeat_rounded,
+                  label: 'Chi định kỳ',
+                  onTap: () => _open(
+                    RecurringExpenseScreen(
+                      groupId: int.parse(widget.group.id),
+                      groupName: widget.group.name,
                     ),
-                    icon: const Icon(Icons.repeat_rounded,
-                        size: 18, color: AppColors.p500),
-                    label: const Text('Chi định kỳ',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ),
                 ),
               ],
@@ -927,6 +1026,33 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                           ),
                         ],
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          backgroundColor: AppColors.n0,
+                          side: const BorderSide(color: AppColors.n200),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _addGuestMember,
+                        icon: const Icon(
+                          Icons.person_outline_rounded,
+                          size: 18,
+                          color: AppColors.navy900,
+                        ),
+                        label: const Text(
+                          'Thêm Khách (không cần tài khoản)',
+                          style: TextStyle(
+                            color: AppColors.navy900,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),

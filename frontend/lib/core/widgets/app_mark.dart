@@ -2,8 +2,6 @@
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
-
 /// Biểu tượng chính của thương hiệu: máy bay cất cánh, gợi chuyến đi chung của cả nhóm.
 const IconData kAppMarkIcon = Icons.flight_takeoff_rounded;
 
@@ -23,9 +21,9 @@ class AppMark extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(size * 0.27),
         gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.p400, AppColors.p600],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0A1628), Color(0xFF1D4ED8)],
         ),
         boxShadow: elevated
             ? [

@@ -223,20 +223,73 @@ class _GroupSettlementScreenState extends State<GroupSettlementScreen>
 
   Future<void> _remindInChat(SettlementRecord record) async {
     if (_busy) return;
+    final tone = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.n0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Chọn giọng điệu nhắc nợ qua SplitDebt Bot',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Hệ thống đứng tên gửi nhắc nhẹ ${record.debtorName} (${money(record.amount)}) vào Chat nhóm & thông báo đẩy.',
+                style: const TextStyle(fontSize: 12, color: AppColors.n500),
+              ),
+              const SizedBox(height: 12),
+              _toneOptionCard(
+                ctx,
+                tone: 'POLITE',
+                icon: Icons.sentiment_satisfied_alt_rounded,
+                color: AppColors.p500,
+                title: 'Lịch sự & nhẹ nhàng',
+                subtitle: 'Nhắc khéo kèm hướng dẫn mở VietQR',
+              ),
+              const SizedBox(height: 8),
+              _toneOptionCard(
+                ctx,
+                tone: 'FUNNY',
+                icon: Icons.celebration_rounded,
+                color: AppColors.success,
+                title: 'Hài hước (kiểu bạn thân)',
+                subtitle: 'Vũ trụ gửi tín hiệu chốt đơn vui vẻ',
+              ),
+              const SizedBox(height: 8),
+              _toneOptionCard(
+                ctx,
+                tone: 'URGENT',
+                icon: Icons.flash_on_rounded,
+                color: AppColors.warning,
+                title: 'Chốt sổ gấp',
+                subtitle: 'Nhắc hoàn tất nhanh trong 10 giây',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (tone == null || !mounted) return;
+
     setState(() => _busy = true);
     try {
       await dioClient.post(
-        '/groups/${record.groupId}/messages',
-        data: {
-          'content':
-              'Nhắc nhẹ: ${record.debtorName} ơi, mình có khoản ${money(record.amount)} cần tất toán nhé!',
-          'clientMessageId':
-              'remind-${record.id}-${DateTime.now().millisecondsSinceEpoch}',
-        },
+        '/groups/${record.groupId}/settlements/${record.id}/nudge',
+        data: {'tone': tone},
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã gửi lời nhắc vào Chat nhóm!')),
+          const SnackBar(
+            content: Text('SplitDebt Bot đã gửi lời nhắc vào Chat nhóm!'),
+          ),
         );
       }
     } catch (e) {
@@ -248,6 +301,58 @@ class _GroupSettlementScreenState extends State<GroupSettlementScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Widget _toneOptionCard(
+    BuildContext ctx, {
+    required String tone,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.pop(ctx, tone),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.n200),
+          color: AppColors.n50,
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: color.withValues(alpha: 0.14),
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy900,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: AppColors.n500),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.n400),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _create(DebtEdge edge) async {

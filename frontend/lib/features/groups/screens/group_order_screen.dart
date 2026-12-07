@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/pdf_components.dart';
 import '../../../data/repositories/auth_repository.dart';
@@ -326,6 +327,48 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     }
   }
 
+  Future<void> _cloneItem(int orderId, Map<String, dynamic> item) async {
+    setState(() => _busy = true);
+    try {
+      await ApiClient.post('/v1/orders/$orderId/items', {
+        'itemName': item['itemName'],
+        'quantity': 1,
+        'unitPrice': item['unitPrice'],
+        'note': item['note'],
+      });
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã thêm +1 ${item['itemName']} giống ${item['userName'] ?? 'bạn'}!',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không đặt giống được món: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _shareOrder(int orderId) {
+    final origin =
+        AppConstants.apiBaseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    final url = '$origin/public/orders/$orderId';
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Đã sao chép link đơn nhóm công khai (kèm chi tiết 3 tầng)!'),
+      ),
+    );
+  }
+
   Future<void> _removeItem(int orderId, int itemId) async {
     setState(() => _busy = true);
     try {
@@ -536,6 +579,12 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                 ),
               ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Chia sẻ đơn nhóm công khai',
+                icon: const Icon(Icons.share_outlined, size: 19, color: AppColors.navy900),
+                onPressed: () => _shareOrder(orderId),
+              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -625,6 +674,32 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),
+                  if (isOpen)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: _busy ? null : () => _cloneItem(orderId, item),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.p50,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            '+1',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.p500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Text(
                     money(((item['unitPrice'] as num?) ?? 0) * ((item['quantity'] as num?) ?? 1)),
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),

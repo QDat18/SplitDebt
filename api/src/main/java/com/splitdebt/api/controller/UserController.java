@@ -12,7 +12,11 @@ import com.splitdebt.api.dto.privacy.DataExportDto;
 import com.splitdebt.api.dto.privacy.DeletionRequest;
 import com.splitdebt.api.dto.request.UpdateProfileRequest;
 import com.splitdebt.api.dto.response.UserActivityLogDto;
+import com.splitdebt.api.entity.Settlement;
 import com.splitdebt.api.entity.User;
+import com.splitdebt.api.entity.enums.SettlementStatus;
+import com.splitdebt.api.repository.ExpenseRepository;
+import com.splitdebt.api.repository.SettlementRepository;
 import com.splitdebt.api.repository.UserRepository;
 import com.splitdebt.api.service.AccountDeletionService;
 import com.splitdebt.api.service.ConsentService;
@@ -27,10 +31,16 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Tag(name = "6. Users", description = "Các API thông tin người dùng")
 @RestController
@@ -44,6 +54,84 @@ public class UserController {
     private final ConsentService consentService;
     private final DataExportService dataExportService;
     private final AccountDeletionService accountDeletionService;
+    private final SettlementRepository settlementRepository;
+    private final ExpenseRepository expenseRepository;
+
+    @Operation(summary = "Lấy huy hiệu uy tín tích cực của người dùng")
+    @GetMapping("/me/badges")
+    @Transactional(readOnly = true)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getMyBadges() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        Long userId = user.getId();
+
+        List<Settlement> confirmedDebts = settlementRepository.findByDebtorIdOrCreditorId(userId, userId)
+                .stream()
+                .filter(s -> s.getDebtor() != null
+                        && s.getDebtor().getId().equals(userId)
+                        && s.getStatus() == SettlementStatus.CONFIRMED)
+                .toList();
+
+        int confirmedPaymentsCount = confirmedDebts.size();
+        double totalHours = 0.0;
+        int measuredCount = 0;
+        for (Settlement s : confirmedDebts) {
+            LocalDateTime start = s.getRequestedAt();
+            LocalDateTime end = s.getPaidAt() != null ? s.getPaidAt() : s.getConfirmedAt();
+            if (start != null && end != null) {
+                double hours = Math.max(0.0, Duration.between(start, end).toMinutes() / 60.0);
+                totalHours += hours;
+                measuredCount++;
+            }
+        }
+        double avgPaymentHours = measuredCount > 0
+                ? Math.round((totalHours / measuredCount) * 10.0) / 10.0
+                : 0.0;
+
+        int expensesPaidCount = expenseRepository.findByPayerId(userId).size();
+
+        List<Map<String, String>> badges = new ArrayList<>();
+        if (confirmedPaymentsCount >= 1 && avgPaymentHours <= 24.0) {
+            badges.add(Map.of(
+                    "code", "FAST_PAYER",
+                    "title", "Tất toán siêu tốc",
+                    "description", "Trung bình trả nợ trong vòng 24h",
+                    "icon", "bolt"
+            ));
+        }
+        if (confirmedPaymentsCount >= 3) {
+            badges.add(Map.of(
+                    "code", "RELIABLE_PAYER",
+                    "title", "Người trả đúng hẹn",
+                    "description", "Đã hoàn tất " + confirmedPaymentsCount + " khoản thanh toán",
+                    "icon", "verified"
+            ));
+        }
+        if (expensesPaidCount >= 3) {
+            badges.add(Map.of(
+                    "code", "GROUP_ATM",
+                    "title", "Cây ATM của nhóm",
+                    "description", "Đã đứng ra thanh toán " + expensesPaidCount + " khoản chi",
+                    "icon", "wallet"
+            ));
+        }
+        if (badges.isEmpty()) {
+            badges.add(Map.of(
+                    "code", "ACTIVE_MEMBER",
+                    "title", "Thành viên tích cực",
+                    "description", "Minh bạch & sòng phẳng cùng SplitDebt",
+                    "icon", "star"
+            ));
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("confirmedPaymentsCount", confirmedPaymentsCount);
+        data.put("avgPaymentHours", avgPaymentHours);
+        data.put("expensesPaidCount", expensesPaidCount);
+        data.put("badges", badges);
+        return ResponseEntity.ok(ApiResponse.ok(data));
+    }
 
     @Operation(summary = "Lấy thông tin người dùng đang đăng nhập", description = "Dựa trên JWT Token để lấy thông tin cá nhân của user.")
     @GetMapping("/me")

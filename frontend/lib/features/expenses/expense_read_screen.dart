@@ -1,6 +1,8 @@
 // Trách nhiệm file: Màn hình chi tiết khoản chi, hiển thị trạng thái đồng thuận, bình luận và mở chỉnh sửa đầy đủ.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/pdf_components.dart';
@@ -39,6 +41,22 @@ class _ExpenseReadScreenState extends State<ExpenseReadScreen> {
         setState(() => expense = Map<String, dynamic>.from(data));
       }
     } catch (_) {}
+  }
+
+  void _sharePublicBill() {
+    final token = expense['shareToken']?.toString().trim() ?? '';
+    if (token.isEmpty) return;
+    final origin =
+        AppConstants.apiBaseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    final url = '$origin/public/bills/$token';
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Đã sao chép link hóa đơn công khai (kèm VietQR) — gửi vào Zalo cho khách!',
+        ),
+      ),
+    );
   }
 
   Future<void> _openFullEdit() async {
@@ -235,6 +253,12 @@ class _ExpenseReadScreenState extends State<ExpenseReadScreen> {
         foregroundColor: AppColors.n0,
         title: const Text('Chi tiết khoản chi'),
         actions: [
+          if ((expense['shareToken']?.toString().trim() ?? '').isNotEmpty)
+            IconButton(
+              tooltip: 'Chia sẻ Bill công khai (Web + VietQR)',
+              onPressed: _busy ? null : _sharePublicBill,
+              icon: const Icon(Icons.share_outlined),
+            ),
           IconButton(
             tooltip: 'Chỉnh sửa khoản chi',
             onPressed: _busy ? null : _openFullEdit,

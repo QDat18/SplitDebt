@@ -53,6 +53,8 @@ public class ExpenseResponse {
 
     private LocalDateTime editedAt;
 
+    private String shareToken;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

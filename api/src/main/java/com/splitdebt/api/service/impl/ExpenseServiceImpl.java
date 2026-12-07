@@ -74,6 +74,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .totalAmount(request.getTotalAmount())
                 .expenseDate(request.getExpenseDate())
                 .receiptUrl(request.getReceiptUrl())
+                .shareToken(UUID.randomUUID().toString())
                 .build();
 
         expense = expenseRepository.save(expense);
@@ -243,12 +244,17 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public ExpenseResponse getExpenseById(Long id, Long currentUserId) {
         Expense expense = expenseRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Khong tim thay khoản chi tieu voi ID: " + id));
 
         groupAccessService.requireActiveMember(expense.getGroup().getId(), currentUserId);
+
+        if (expense.getShareToken() == null || expense.getShareToken().isBlank()) {
+            expense.setShareToken(UUID.randomUUID().toString());
+            expense = expenseRepository.save(expense);
+        }
 
         List<ExpenseParticipant> participants = expenseParticipantRepository.findByExpenseId(id);
         List<ExpenseItem> items = expenseItemRepository.findByExpenseId(id);
@@ -633,6 +639,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                         ? expense.getConfirmationStatus()
                         : ExpenseConfirmationStatus.PENDING_CONFIRMATION)
                 .editedAt(expense.getEditedAt())
+                .shareToken(expense.getShareToken())
                 .createdAt(expense.getCreatedAt())
                 .updatedAt(expense.getUpdatedAt())
                 .participants(participantResponses)

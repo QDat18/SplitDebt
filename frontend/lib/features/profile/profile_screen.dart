@@ -47,6 +47,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   String _name = 'Người dùng';
   String _email = '';
   String? _avatarUrl;
+  List<Map<String, dynamic>> _badges = [];
 
   @override
   void initState() {
@@ -58,6 +59,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       _loading = false;
     }
     _loadProfile();
+    _loadBadges();
+  }
+
+  Future<void> _loadBadges() async {
+    try {
+      final response = await dioClient.get('/users/me/badges');
+      final raw = response.data;
+      final data = raw is Map && raw['data'] is Map ? raw['data'] : raw;
+      final list = data is Map ? data['badges'] : null;
+      if (list is List && mounted) {
+        setState(() {
+          _badges = list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        });
+      }
+    } catch (_) {
+      // Giữ UI gọn nếu chưa tải được huy hiệu.
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -382,6 +403,59 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             color: Colors.white.withValues(alpha: 0.72),
                           ),
                         ),
+                        if (_badges.isNotEmpty) ...[
+                          const SizedBox(height: AppDimensions.s12),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: _badges.map((b) {
+                              final iconKey = b['icon']?.toString() ?? '';
+                              final iconData = switch (iconKey) {
+                                'bolt' => Icons.bolt_rounded,
+                                'verified' => Icons.verified_rounded,
+                                'wallet' => Icons.account_balance_wallet_rounded,
+                                _ => Icons.workspace_premium_rounded,
+                              };
+                              return Tooltip(
+                                message: b['description']?.toString() ?? '',
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: const Color(0xFF4ADE80)
+                                          .withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        iconData,
+                                        size: 13,
+                                        color: const Color(0xFF4ADE80),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        b['title']?.toString() ?? '',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
                       ],
                     ),
                   ),
