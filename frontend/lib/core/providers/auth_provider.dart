@@ -1,8 +1,12 @@
 // Trách nhiệm file: Quản lý trạng thái đăng nhập và phát trạng thái đó cho giao diện.
 
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../app/app_keys.dart';
 import '../storage/token_storage.dart';
@@ -48,6 +52,57 @@ class AuthNotifier extends StateNotifier<AsyncValue<AuthState>> {
       unawaited(_initFcmInBackground());
 
       return true;
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+      return false;
+    }
+  }
+
+  /// Đăng nhập bằng tài khoản Google qua Firebase Auth -> đổi lấy JWT của SplitDebt
+  Future<bool> loginWithGoogle() async {
+    state = const AsyncValue.loading();
+    try {
+      if (Firebase.apps.isEmpty) {
+        throw Exception('Firebase chưa được cấu hình trên thiết bị này');
+      }
+
+      UserCredential userCred;
+      if (kIsWeb) {
+        userCred = await FirebaseAuth.instance
+            .signInWithPopup(GoogleAuthProvider());
+      } else {
+        final googleSignIn = GoogleSignIn();
+        final googleUser = await googleSignIn.signIn();
+        if (googleUser == null) {
+          state = const AsyncValue.data(AuthState.unauthenticated);
+          return false;
+        }
+        final googleAuth = await googleUser.authentication;
+        final credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+        userCred = await FirebaseAuth.instance.signInWithCredential(credential);
+      }
+
+      final idToken = await userCred.user?.getIdToken();
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception('Không lấy được token xác thực từ Google');
+      }
+
+      final jwt = await _authRepository.loginWithGoogle(idToken);
+      await tokenStorage.saveToken(jwt);
+      state = const AsyncValue.data(AuthState.authenticated);
+      unawaited(_initFcmInBackground());
+      return true;
+    } on PlatformException catch (e, st) {
+      state = AsyncValue.error(
+        Exception(
+          'Đăng nhập Google thất bại (${e.code}). Kiểm tra bật Google Sign-In & SHA-1 trên Firebase.',
+        ),
+        st,
+      );
+      return false;
     } catch (e, st) {
       state = AsyncValue.error(e, st);
       return false;

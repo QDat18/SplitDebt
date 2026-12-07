@@ -73,6 +73,81 @@ class AuthRepository {
     }
   }
 
+  // ===========================================================================
+  // GOOGLE LOGIN & FORGOT PASSWORD
+  // ===========================================================================
+  Future<String> loginWithGoogle(String idToken) async {
+    try {
+      final response = await _dio.post(
+        '/auth/google',
+        data: {'idToken': idToken},
+      );
+      final apiResponse = ApiResponse<String>.fromJson(
+        response.data as Map<String, dynamic>,
+        (json) => (json as Map<String, dynamic>)['token'] as String,
+      );
+      if (apiResponse.status == 200 && apiResponse.data != null) {
+        return apiResponse.data!;
+      }
+      throw Exception(apiResponse.message);
+    } on DioException catch (e) {
+      if (e.response?.data is Map) {
+        final dynamic data = e.response?.data;
+        throw Exception(
+          data['message']?.toString() ?? 'Đăng nhập Google thất bại',
+        );
+      }
+      throw Exception(e.message ?? 'Không thể kết nối đến máy chủ');
+    }
+  }
+
+  Future<Map<String, dynamic>> forgotPassword(String email) async {
+    try {
+      final response = await _dio.post(
+        '/auth/forgot-password',
+        data: {'email': email},
+      );
+      final raw = response.data;
+      if (raw is Map && raw['data'] is Map) {
+        return Map<String, dynamic>.from(raw['data'] as Map);
+      }
+      return {'message': 'Nếu email tồn tại, mã OTP đã được gửi.'};
+    } on DioException catch (e) {
+      if (e.response?.data is Map) {
+        final dynamic data = e.response?.data;
+        throw Exception(
+          data['message']?.toString() ?? 'Không gửi được yêu cầu đặt lại mật khẩu',
+        );
+      }
+      throw Exception(e.message ?? 'Không thể kết nối đến máy chủ');
+    }
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    try {
+      await _dio.post(
+        '/auth/reset-password',
+        data: {
+          'email': email,
+          'otp': otp,
+          'newPassword': newPassword,
+        },
+      );
+    } on DioException catch (e) {
+      if (e.response?.data is Map) {
+        final dynamic data = e.response?.data;
+        throw Exception(
+          data['message']?.toString() ?? 'Đặt lại mật khẩu thất bại',
+        );
+      }
+      throw Exception(e.message ?? 'Không thể kết nối đến máy chủ');
+    }
+  }
+
   String _currentPlatform() {
     if (kIsWeb) return 'web';
     return defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
