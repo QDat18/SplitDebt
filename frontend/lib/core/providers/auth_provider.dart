@@ -71,7 +71,16 @@ class AuthNotifier extends StateNotifier<AsyncValue<AuthState>> {
         userCred = await FirebaseAuth.instance
             .signInWithPopup(GoogleAuthProvider());
       } else {
-        final googleSignIn = GoogleSignIn();
+        final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+        final iosClientId = isIos ? Firebase.app().options.iosClientId : null;
+        if (isIos && (iosClientId == null || iosClientId.trim().isEmpty)) {
+          throw Exception(
+            'Thiếu FIREBASE_IOS_CLIENT_ID để đăng nhập Google trên iOS.',
+          );
+        }
+        final googleSignIn = GoogleSignIn(
+          clientId: isIos ? iosClientId?.trim() : null,
+        );
         final googleUser = await googleSignIn.signIn();
         if (googleUser == null) {
           state = const AsyncValue.data(AuthState.unauthenticated);
