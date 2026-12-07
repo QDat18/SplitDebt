@@ -502,10 +502,20 @@ class _ExpenseReadScreenState extends State<ExpenseReadScreen> {
                         items[i]['itemName']?.toString() ?? '',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: Text(
-                        '${items[i]['quantity'] ?? 1} × ${money(items[i]['unitPrice'] ?? 0)}',
-                        style: const TextStyle(fontSize: 12, color: AppColors.n500),
-                      ),
+                      subtitle: Builder(builder: (_) {
+                        final itemParts = (items[i]['participants'] as List? ?? [])
+                            .map((ip) => (ip as Map)['userName']?.toString() ?? '')
+                            .where((name) => name.isNotEmpty)
+                            .toList();
+                        final qtyPrice =
+                            '${items[i]['quantity'] ?? 1} × ${money(items[i]['unitPrice'] ?? 0)}';
+                        return Text(
+                          itemParts.isEmpty
+                              ? qtyPrice
+                              : '$qtyPrice • Chia: ${itemParts.join(', ')}',
+                          style: const TextStyle(fontSize: 12, color: AppColors.n500),
+                        );
+                      }),
                       trailing: Text(
                         money(items[i]['totalPrice'] ?? 0),
                         style: const TextStyle(fontWeight: FontWeight.w700),

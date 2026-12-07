@@ -12,6 +12,7 @@ import 'features/groups/screens/groups_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/expenses/create_expense_screen.dart';
+import 'features/notifications/push_notification_service.dart';
 import 'features/settlements/live_settlement_screen.dart';
 
 class MainLayoutScreen extends ConsumerStatefulWidget {
@@ -31,6 +32,7 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         DeepLinkInviteHandler.instance.attach(ref);
+        PushNotificationService.instance.handleInitialMessage();
       }
     });
   }

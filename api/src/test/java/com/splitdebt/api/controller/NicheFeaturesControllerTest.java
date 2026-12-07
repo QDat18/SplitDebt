@@ -6,6 +6,7 @@ import com.splitdebt.api.config.LegalProperties;
 import com.splitdebt.api.dto.consent.RegisterConsentsDto;
 import com.splitdebt.api.entity.Group;
 import com.splitdebt.api.entity.GroupMember;
+import com.splitdebt.api.entity.RecurringExpense;
 import com.splitdebt.api.entity.Settlement;
 import com.splitdebt.api.entity.User;
 import com.splitdebt.api.entity.enums.GroupMemberStatus;
@@ -15,6 +16,7 @@ import com.splitdebt.api.repository.*;
 import com.splitdebt.api.security.JwtUtils;
 import com.splitdebt.api.service.ConsentService;
 import com.splitdebt.api.service.FcmPushService;
+import com.splitdebt.api.service.RecurringExpenseScheduler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -66,6 +68,15 @@ public class NicheFeaturesControllerTest {
 
     @Autowired
     private GroupMessageRepository groupMessages;
+
+    @Autowired
+    private RecurringExpenseRepository recurringExpenses;
+
+    @Autowired
+    private ExpenseRepository expenses;
+
+    @Autowired
+    private RecurringExpenseScheduler recurringExpenseScheduler;
 
     @Autowired
     private ConsentService consentService;
@@ -315,6 +326,108 @@ public class NicheFeaturesControllerTest {
                         containsString("Tra O Long Sua"),
                         containsString("55,000")
                 )));
+    }
+
+    @Test
+    void botCommands_replyInGroupChat() throws Exception {
+        User owner = createConsentedUser("BotHost");
+        User member = createConsentedUser("BotMember");
+        String token = "Bearer " + jwtUtils.generateJwtToken(owner.getEmail());
+        Group group = createGroupWithMembers(owner, member);
+
+        mockMvc.perform(post("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "/help",
+                                "clientMessageId", UUID.randomUUID().toString()
+                        ))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "/sodu",
+                                "clientMessageId", UUID.randomUUID().toString()
+                        ))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[*].senderName", hasItem("SplitDebt Bot")))
+                .andExpect(jsonPath("$.data.messages[*].content", hasItem(containsString("/nhacno"))));
+    }
+
+    @Test
+    void equalSplitWithOcrItems_persistsItemsAndRendersOnPublicBill() throws Exception {
+        User owner = createConsentedUser("OcrHost");
+        User member = createConsentedUser("OcrMember");
+        String token = "Bearer " + jwtUtils.generateJwtToken(owner.getEmail());
+        Group group = createGroupWithMembers(owner, member);
+
+        MvcResult res = mockMvc.perform(post("/api/v1/expenses")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "groupId", group.getId(),
+                                "payerId", owner.getId(),
+                                "title", "Quan An OCR",
+                                "totalAmount", 300000,
+                                "expenseDate", LocalDate.now().toString(),
+                                "splitType", "EQUAL",
+                                "participants", List.of(
+                                        Map.of("userId", owner.getId()),
+                                        Map.of("userId", member.getId())
+                                ),
+                                "items", List.of(
+                                        Map.of("itemName", "Lau Thai", "quantity", 1, "unitPrice", 250000),
+                                        Map.of("itemName", "Tra Dao", "quantity", 1, "unitPrice", 50000)
+                                )
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.items", hasSize(2)))
+                .andExpect(jsonPath("$.data.items[*].itemName", containsInAnyOrder("Lau Thai", "Tra Dao")))
+                .andReturn();
+
+        String shareToken = objectMapper.readTree(res.getResponse().getContentAsString())
+                .path("data").path("shareToken").asText();
+
+        mockMvc.perform(get("/public/bills/" + shareToken))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("Lau Thai"),
+                        containsString("Tra Dao")
+                )));
+    }
+
+    @Test
+    void recurringExpenseScheduler_createsExpenseAdvancesDateAndNotifies() {
+        User owner = createConsentedUser("RecHost");
+        User member = createConsentedUser("RecMember");
+        Group group = createGroupWithMembers(owner, member);
+
+        LocalDate today = LocalDate.now();
+        RecurringExpense rec = recurringExpenses.save(RecurringExpense.builder()
+                .group(group)
+                .payer(owner)
+                .title("Tien Tro")
+                .amount(BigDecimal.valueOf(3000000))
+                .dayOfMonth(today.getDayOfMonth())
+                .nextRunDate(today)
+                .active(true)
+                .build());
+
+        int count = recurringExpenseScheduler.runDueRecurringExpenses(today);
+        assertTrue(count >= 1);
+
+        RecurringExpense updated = recurringExpenses.findById(rec.getId()).orElseThrow();
+        assertTrue(updated.getNextRunDate().isAfter(today));
+
+        boolean hasCreatedExpense = expenses.findByGroupId(group.getId()).stream()
+                .anyMatch(e -> e.getTitle().contains("Tien Tro"));
+        assertTrue(hasCreatedExpense);
     }
 }
 

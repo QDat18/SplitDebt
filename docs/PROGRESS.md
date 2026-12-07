@@ -1,18 +1,18 @@
 # Tiến độ SplitDebt (Receipt OCR)
 
 ## Done
-- **Nền tảng cốt lõi & Thương hiệu (OCR, Privacy Consent, Group Chat, Android Release, Backend Deploy, Deep Link QR, Midnight Navy UI, Mock JSON Server, VietQR, Ngân sách cá nhân, Quick IOU, Brand Icon `Split S Ribbon`, 5 tính năng ngách & iOS CI):** Hoàn tất.
-- **Quên mật khẩu (OTP Email) & Đăng nhập Google:**
-  - Backend: Thêm `PasswordResetToken`, `EmailService` (`spring-boot-starter-mail`, fallback log an toàn khi chưa cấu hình SMTP), `GoogleTokenVerifier` (xác thực Firebase ID Token), `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/google` trong [AuthController.java](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/api/src/main/java/com/splitdebt/api/controller/AuthController.java) & [AuthService.java](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/api/src/main/java/com/splitdebt/api/service/AuthService.java).
-  - Frontend: Thêm `firebase_auth ^4.19.0` + `google_sign_in ^6.2.1`, màn [ForgotPasswordScreen](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/frontend/lib/features/auth/forgot_password_screen.dart), nối nút **Quên mật khẩu?** và **Tiếp tục với Google** trên [LoginScreen](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/frontend/lib/features/auth/login_screen.dart).
-- **Kiểm thử sau chỉnh sửa:** `.\mvnw.cmd test` **114/114 PASS**; `flutter analyze --no-fatal-infos --no-fatal-warnings` **0 errors**; `flutter test -j 1` **294 passed, 1 skipped (`holdout`)**.
+- **Nền tảng, Thương hiệu, 5 tính năng ngách, Quên mật khẩu/Google Sign-In, Deep-link Push & Bot Chat Telegram:** Hoàn tất.
+- **Hiển thị đầy đủ các món quét OCR trên mọi chế độ chia:**
+  - Backend ([ExpenseServiceImpl.java](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/api/src/main/java/com/splitdebt/api/service/impl/ExpenseServiceImpl.java)): Luôn lưu danh sách `ExpenseItem` bất kể `splitType` (`EQUAL`/`AMOUNT`/`PERCENT`/`WEIGHT`/`ITEM`), hiển thị đầy đủ trên chi tiết khoản chi & Hóa đơn Web công khai.
+  - Frontend ([create_expense_screen.dart](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/frontend/lib/features/expenses/create_expense_screen.dart), [expense_read_screen.dart](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/frontend/lib/features/expenses/expense_read_screen.dart)): Gán sẵn người chia mặc định cho các món quét OCR, luôn gửi `items` khi lưu, hiển thị thẻ chi tiết các món OCR ngay trên form tạo và danh sách thành viên chia từng món trên màn chi tiết.
+- **Lịch tự động tạo Khoản chi định kỳ (`@Scheduled`):** Bật `@EnableScheduling` ([ApiApplication.java](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/api/src/main/java/com/splitdebt/api/ApiApplication.java)), tạo [RecurringExpenseScheduler.java](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/api/src/main/java/com/splitdebt/api/service/RecurringExpenseScheduler.java) (cron 8h sáng hàng ngày giờ VN) tự sinh khoản chi, đẩy ngày chạy kế tiếp, bắn Push Notification `RECURRING_EXPENSE_CREATED` (deep-link trong [push_notification_service.dart](file:///d:/KyVII_HocVienNganHang/LapTrinhDiDong/CuoiKy/SplitDebt/frontend/lib/features/notifications/push_notification_service.dart)) & thông báo vào Chat nhóm.
+- **Kiểm thử sau chỉnh sửa:** `.\mvnw.cmd test` **117/117 PASS**; `flutter analyze --no-fatal-infos --no-fatal-warnings` **0 errors**; `flutter test -j 1` **294 passed, 1 skipped (`holdout`)**.
 
 ## In progress
-- Chưa kiểm thử thủ công trên máy ảo `Pixel_8a` và chưa chạy `docker build` (Docker Desktop chưa bật).
+- Chưa kiểm thử thủ công trên máy ảo `Pixel_8a` và chưa chạy `docker build`.
 
 ## Next
-- Push thay đổi mới lên `dev2-dat` nếu muốn build `.ipa` / APK mới kèm tính năng Quên mật khẩu & Đăng nhập Google.
-- Bật phương thức **Google** trong Firebase Console (`Authentication → Sign-in method`) + thêm SHA-1 (Android) để dùng Google Sign-In trên máy thật; cấu hình `MAIL_HOST`/`MAIL_USERNAME`/`MAIL_PASSWORD` (hoặc `MAIL_DEV_OTP_PREVIEW=true` khi dev) để gửi OTP qua email thật.
+- Commit & push các nâng cấp mới (Bot Chat, Deep-link Push, OCR chi tiết món, Recurring Scheduler) lên `dev2-dat` nếu muốn build lại `.ipa` / APK.
 
 ## Blockers
 - X3 dừng ở converter VietReceipt; `GroupServiceImpl.deleteGroup` có lỗi khoá ngoại từ trước khi nhóm có khoản chi.

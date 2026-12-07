@@ -172,6 +172,13 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     final sent = await notifier.send(text);
     if (sent && mounted) {
       _markActivity();
+      if (text.startsWith('/') || text.toLowerCase().startsWith('@bot')) {
+        Future<void>.delayed(const Duration(milliseconds: 350), () {
+          if (mounted) {
+            ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer();
+          }
+        });
+      }
     }
 
     if (_scrollController.hasClients) {
@@ -313,7 +320,13 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
             ),
             chatState.removed
                 ? _buildRemovedBanner(context)
-                : _buildInputBar(),
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildBotQuickCommands(),
+                      _buildInputBar(),
+                    ],
+                  ),
           ],
         ),
       ),
@@ -378,6 +391,9 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     final localCreatedAt = message.createdAt.toLocal();
     final timeStr =
         '${localCreatedAt.hour.toString().padLeft(2, '0')}:${localCreatedAt.minute.toString().padLeft(2, '0')}';
+    final isBot = !isMine &&
+        (message.senderName.contains('Bot') ||
+            message.content.startsWith('🤖 [SplitDebt'));
 
     final bubbleColumn = Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -388,13 +404,40 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
           if (!isMine && showSender)
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 3),
-              child: Text(
-                message.senderName,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.n600,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    message.senderName,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: isBot ? AppColors.p600 : AppColors.n600,
+                    ),
+                  ),
+                  if (isBot) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.navy900,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'BOT',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4ADE80),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           Row(
@@ -411,7 +454,14 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                   vertical: 9,
                 ),
                 decoration: BoxDecoration(
-                  color: isMine ? AppColors.primary : Colors.white,
+                  color: isMine
+                      ? AppColors.primary
+                      : isBot
+                          ? const Color(0xFFF0F4FF)
+                          : Colors.white,
+                  border: isBot
+                      ? Border.all(color: AppColors.p500.withValues(alpha: 0.35))
+                      : null,
                   borderRadius: BorderRadius.only(
                     topLeft: const Radius.circular(16),
                     topRight: const Radius.circular(16),
@@ -538,6 +588,61 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     }
 
     return bubbleColumn;
+  }
+
+  Future<void> _sendBotCommand(String command) async {
+    _markActivity();
+    await ref.read(chatNotifierProvider(_groupId).notifier).send(command);
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted) {
+        ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer();
+      }
+    });
+  }
+
+  Widget _buildBotQuickCommands() {
+    const commands = [
+      ('/sodu', 'Số dư'),
+      ('/chot', 'Xén nợ'),
+      ('/nhacno', 'Nhắc nợ'),
+      ('/quy', 'Quỹ nhóm'),
+      ('/help', 'Lệnh Bot'),
+    ];
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (cmd, label) in commands)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: AppColors.p50,
+                  side: BorderSide(color: AppColors.p500.withValues(alpha: 0.2)),
+                  avatar: const Icon(
+                    Icons.smart_toy_outlined,
+                    size: 14,
+                    color: AppColors.p600,
+                  ),
+                  label: Text(
+                    '$cmd · $label',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.navy900,
+                    ),
+                  ),
+                  onPressed: () => _sendBotCommand(cmd),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildInputBar() {

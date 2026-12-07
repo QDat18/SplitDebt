@@ -12,6 +12,7 @@ import com.splitdebt.api.repository.GroupMessageRepository;
 import com.splitdebt.api.repository.GroupRepository;
 import com.splitdebt.api.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,9 @@ public class GroupChatService {
     private final com.splitdebt.api.repository.GroupMemberRepository groupMemberRepository;
     private final GroupChatPushService groupChatPushService;
     private final TransactionTemplate transactionTemplate;
+
+    @Autowired(required = false)
+    private GroupChatBotService groupChatBotService;
 
     public record SendResult(MessageDto message, boolean created) {}
 
@@ -105,6 +109,9 @@ public class GroupChatService {
                 return groupMessageRepository.saveAndFlush(message);
             });
             groupChatPushService.notifyNewMessage(saved);
+            if (groupChatBotService != null) {
+                groupChatBotService.handleIfBotCommand(saved);
+            }
             return new SendResult(toDto(saved), true);
         } catch (DataIntegrityViolationException ex) {
             GroupMessage raced = groupMessageRepository
