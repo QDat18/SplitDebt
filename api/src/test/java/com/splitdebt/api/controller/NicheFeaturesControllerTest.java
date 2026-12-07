@@ -429,5 +429,57 @@ public class NicheFeaturesControllerTest {
                 .anyMatch(e -> e.getTitle().contains("Tien Tro"));
         assertTrue(hasCreatedExpense);
     }
+
+    @Test
+    void botNaturalLanguageExpenseAndFundCommands() throws Exception {
+        User owner = createConsentedUser("Nguyen Van Hung");
+        User member = createConsentedUser("Tran Thi Lan");
+        String token = "Bearer " + jwtUtils.generateJwtToken(owner.getEmail());
+        Group group = createGroupWithMembers(owner, member);
+
+        // /chi with k shorthand & accent-insensitive @mentions
+        mockMvc.perform(post("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "/chi 240k Lẩu thái @lan @toi",
+                                "clientMessageId", UUID.randomUUID().toString()
+                        ))))
+                .andExpect(status().isCreated());
+
+        // @bot shorthand 1tr5
+        mockMvc.perform(post("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "@bot 1tr5 Tiền phòng",
+                                "clientMessageId", UUID.randomUUID().toString()
+                        ))))
+                .andExpect(status().isCreated());
+
+        // /gopquy command
+        mockMvc.perform(post("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "/gopquy 500k Đợt 1",
+                                "clientMessageId", UUID.randomUUID().toString()
+                        ))))
+                .andExpect(status().isCreated());
+
+        List<com.splitdebt.api.entity.Expense> groupExpenses = expenses.findByGroupId(group.getId());
+        assertTrue(groupExpenses.stream().anyMatch(e ->
+                e.getTotalAmount().compareTo(BigDecimal.valueOf(240000)) == 0));
+        assertTrue(groupExpenses.stream().anyMatch(e ->
+                e.getTotalAmount().compareTo(BigDecimal.valueOf(1500000)) == 0));
+
+        mockMvc.perform(get("/api/groups/" + group.getId() + "/messages")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[*].content",
+                        hasItem(containsString("240,000 đ"))))
+                .andExpect(jsonPath("$.data.messages[*].content",
+                        hasItem(containsString("1,500,000 đ"))));
+    }
 }
 

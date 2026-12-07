@@ -602,11 +602,12 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
 
   Widget _buildBotQuickCommands() {
     const commands = [
-      ('/sodu', 'Số dư'),
-      ('/chot', 'Xén nợ'),
-      ('/nhacno', 'Nhắc nợ'),
-      ('/quy', 'Quỹ nhóm'),
-      ('/help', 'Lệnh Bot'),
+      ('/chi ', 'Chi nhanh', false),
+      ('/sodu', 'Số dư', true),
+      ('/chot', 'Xén nợ', true),
+      ('/nhacno', 'Nhắc nợ', true),
+      ('/quy', 'Quỹ nhóm', true),
+      ('/help', 'Lệnh Bot', true),
     ];
     return Container(
       width: double.infinity,
@@ -616,7 +617,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final (cmd, label) in commands)
+            for (final (cmd, label, autoSend) in commands)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: ActionChip(
@@ -629,14 +630,24 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                     color: AppColors.p600,
                   ),
                   label: Text(
-                    '$cmd · $label',
+                    '${cmd.trim()} · $label',
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: AppColors.navy900,
                     ),
                   ),
-                  onPressed: () => _sendBotCommand(cmd),
+                  onPressed: () {
+                    if (autoSend) {
+                      _sendBotCommand(cmd);
+                    } else {
+                      _textController.text = cmd;
+                      _textController.selection = TextSelection.fromPosition(
+                        TextPosition(offset: cmd.length),
+                      );
+                      setState(() {});
+                    }
+                  },
                 ),
               ),
           ],
@@ -695,7 +706,10 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                 textCapitalization: TextCapitalization.sentences,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: context.tr('Nhập tin nhắn...', 'Type a message...'),
+                  hintText: context.tr(
+                    'Nhắn tin hoặc /chi 240k lẩu @tên...',
+                    'Message or /chi 240k dinner @name...',
+                  ),
                   hintStyle: const TextStyle(
                     fontSize: 15,
                     color: AppColors.n500,
