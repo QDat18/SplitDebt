@@ -21,6 +21,7 @@ import com.splitdebt.api.repository.GroupMessageRepository;
 import com.splitdebt.api.repository.SettlementRepository;
 import com.splitdebt.api.service.DebtCalculationService;
 import com.splitdebt.api.service.GroupAccessService;
+import com.splitdebt.api.service.GroupChatPushService;
 import com.splitdebt.api.service.NotificationService;
 import com.splitdebt.api.service.SettlementService;
 import com.splitdebt.api.service.SmartSettlementService;
@@ -58,6 +59,8 @@ public class DebtSettlementController {
     private final GroupMessageRepository groupMessageRepository;
 
     private final NotificationService notificationService;
+
+    private final GroupChatPushService groupChatPushService;
 
     private final com.splitdebt.api.repository.UserRepository userRepository;
 
@@ -260,12 +263,13 @@ public class DebtSettlementController {
         };
 
         User sender = userRepository.findById(userId).orElseThrow();
-        groupMessageRepository.save(GroupMessage.builder()
+        GroupMessage botMessage = groupMessageRepository.save(GroupMessage.builder()
                 .group(settlement.getGroup())
                 .sender(sender)
                 .content(message)
                 .clientMessageId(UUID.randomUUID().toString())
                 .build());
+        groupChatPushService.notifyNewMessage(botMessage);
 
         notificationService.createAndPush(
                 settlement.getDebtor(),

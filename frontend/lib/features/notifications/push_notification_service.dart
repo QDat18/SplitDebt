@@ -4,9 +4,16 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../core/app/app_keys.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/network/dio_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../chat/active_chat.dart';
+import '../chat/group_chat_screen.dart';
+import '../groups/models/group_model.dart';
+import '../groups/screens/group_detail_screen.dart';
+import '../groups/screens/group_order_screen.dart';
+import '../settlements/live_settlement_screen.dart';
 import 'notification_rationale_sheet.dart';
 import 'notification_repository.dart';
 
@@ -16,6 +23,7 @@ class PushNotificationService {
   static String get _webVapidKey => AppConstants.fcmWebVapidKey;
   final _repository = NotificationRepository();
   StreamSubscription<RemoteMessage>? _messageSubscription;
+  StreamSubscription<RemoteMessage>? _openedAppSubscription;
   StreamSubscription<String>? _tokenSubscription;
   int? _subscribedUserId;
   String? _registeredToken;
@@ -25,6 +33,8 @@ class PushNotificationService {
     if (!await FirebaseMessaging.instance.isSupported()) return;
     _messageSubscription ??=
         FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+    _openedAppSubscription ??=
+        FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationOpen);
     _tokenSubscription ??=
         FirebaseMessaging.instance.onTokenRefresh.listen((token) async {
       try {
@@ -126,9 +136,93 @@ class PushNotificationService {
 
   Future<void> dispose() async {
     await _messageSubscription?.cancel();
+    await _openedAppSubscription?.cancel();
     await _tokenSubscription?.cancel();
     _messageSubscription = null;
+    _openedAppSubscription = null;
     _tokenSubscription = null;
+  }
+
+  Future<void> handleInitialMessage() async {
+    try {
+      if (!await FirebaseMessaging.instance.isSupported()) return;
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
+      if (initial != null) {
+        await _handleNotificationOpen(initial);
+      }
+    } catch (_) {
+      // Bỏ qua nếu Firebase chưa khởi tạo trong môi trường test
+    }
+  }
+
+  Future<void> _handleNotificationOpen(RemoteMessage message) async {
+    final nav = navigatorKey.currentState;
+    if (nav == null) return;
+
+    final type = message.data['type']?.toString();
+    final groupId = int.tryParse(message.data['groupId']?.toString() ?? '');
+    if (groupId == null) return;
+
+    try {
+      switch (type) {
+        case 'GROUP_ORDER_OPENED':
+          final group = await _fetchGroupModel(groupId);
+          nav.push(
+            MaterialPageRoute(
+              builder: (_) => GroupOrderScreen(
+                groupId: groupId,
+                groupName: group?.name ?? 'Đặt đơn nhóm',
+              ),
+            ),
+          );
+          break;
+        case 'SETTLEMENT_NUDGE':
+        case 'SETTLEMENT_REQUEST':
+        case 'SETTLEMENT_PAID':
+        case 'SETTLEMENT_CONFIRMED':
+          nav.push(
+            MaterialPageRoute(
+              builder: (_) => GroupSettlementScreen(groupId: groupId),
+            ),
+          );
+          break;
+        case 'GROUP_MESSAGE':
+          final group = await _fetchGroupModel(groupId);
+          if (group != null) {
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => GroupChatScreen(group: group),
+              ),
+            );
+          }
+          break;
+        case 'GROUP_MEMBER_JOINED':
+        case 'RECURRING_EXPENSE_CREATED':
+          final group = await _fetchGroupModel(groupId);
+          if (group != null) {
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => GroupDetailScreen(group: group),
+              ),
+            );
+          }
+          break;
+      }
+    } catch (e) {
+      debugPrint('Deep-link notification warning: $e');
+    }
+  }
+
+  Future<GroupModel?> _fetchGroupModel(int groupId) async {
+    try {
+      final res = await dioClient.get('/groups/$groupId');
+      final raw = res.data;
+      final data = raw is Map && raw['data'] is Map ? raw['data'] : raw;
+      if (data is Map) {
+        return GroupModel.fromJson(Map<String, dynamic>.from(data));
+      }
+    } catch (_) {}
+    return null;
   }
 
   void _handleForegroundMessage(

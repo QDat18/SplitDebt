@@ -1,7 +1,6 @@
 /**
  * Trách nhiệm file: Triển khai nghiệp vụ Expense Service Impl, điều phối repository, phân quyền và các quy tắc dữ liệu liên quan.
  */
-
 package com.splitdebt.api.service.impl;
 
 import com.splitdebt.api.dto.request.*;
@@ -175,13 +174,13 @@ public class ExpenseServiceImpl implements ExpenseService {
     }
 
     private List<ExpenseItem> processItems(Expense expense, CreateExpenseRequest request) {
-        if (request.getSplitType() != SplitType.ITEM) {
-            return new ArrayList<>();
-        }
-
         List<ExpenseItemRequest> itemRequests = request.getItems();
+        boolean isItemSplit = request.getSplitType() == SplitType.ITEM;
         if (itemRequests == null || itemRequests.isEmpty()) {
-            throw new IllegalArgumentException("Danh sach mon an khong duoc de rong khi chia theo ITEM");
+            if (isItemSplit) {
+                throw new IllegalArgumentException("Danh sach mon an khong duoc de rong khi chia theo ITEM");
+            }
+            return new ArrayList<>();
         }
 
         List<ExpenseItem> items = new ArrayList<>();
@@ -189,56 +188,66 @@ public class ExpenseServiceImpl implements ExpenseService {
         int scale = settingService.getDecimalScaleByGroupId(expense.getGroup().getId());
 
         for (ExpenseItemRequest ir : itemRequests) {
-            BigDecimal totalPrice = ir.getQuantity().multiply(ir.getUnitPrice()).setScale(scale, RoundingMode.HALF_UP);
+            if (ir == null || ir.getItemName() == null || ir.getItemName().isBlank() || ir.getUnitPrice() == null) {
+                continue;
+            }
+            BigDecimal qty = (ir.getQuantity() != null && ir.getQuantity().compareTo(BigDecimal.ZERO) > 0)
+                    ? ir.getQuantity()
+                    : BigDecimal.ONE;
+            BigDecimal totalPrice = qty.multiply(ir.getUnitPrice()).setScale(scale, RoundingMode.HALF_UP);
 
             ExpenseItem item = ExpenseItem.builder()
                     .expense(expense)
-                    .itemName(ir.getItemName())
-                    .quantity(ir.getQuantity())
+                    .itemName(ir.getItemName().trim())
+                    .quantity(qty)
                     .unitPrice(ir.getUnitPrice())
                     .totalPrice(totalPrice)
                     .build();
 
             item = expenseItemRepository.save(item);
 
-            List<ItemParticipant> itemParticipants = new ArrayList<>();
-            List<ItemParticipantRequest> ipRequests = ir.getParticipants();
-            if (ipRequests != null && !ipRequests.isEmpty()) {
-                int count = ipRequests.size();
-                List<BigDecimal> equalShares = MoneySplitCalculator.calculateEqualSplit(totalPrice, count, scale);
+            if (isItemSplit) {
+                List<ItemParticipant> itemParticipants = new ArrayList<>();
+                List<ItemParticipantRequest> ipRequests = ir.getParticipants();
+                if (ipRequests != null && !ipRequests.isEmpty()) {
+                    int count = ipRequests.size();
+                    List<BigDecimal> equalShares = MoneySplitCalculator.calculateEqualSplit(totalPrice, count, scale);
 
-                for (int i = 0; i < count; i++) {
-                    ItemParticipantRequest ipr = ipRequests.get(i);
-                    User user = userRepository.findById(ipr.getUserId())
-                            .orElseThrow(() -> new IllegalArgumentException("Nguoi dung khong hop le: " + ipr.getUserId()));
+                    for (int i = 0; i < count; i++) {
+                        ItemParticipantRequest ipr = ipRequests.get(i);
+                        User user = userRepository.findById(ipr.getUserId())
+                                .orElseThrow(() -> new IllegalArgumentException("Nguoi dung khong hop le: " + ipr.getUserId()));
 
-                    BigDecimal share = ipr.getShareAmount() != null ? ipr.getShareAmount() : equalShares.get(i);
+                        BigDecimal share = ipr.getShareAmount() != null ? ipr.getShareAmount() : equalShares.get(i);
 
-                    itemParticipants.add(ItemParticipant.builder()
-                            .item(item)
-                            .user(user)
-                            .shareAmount(share)
-                            .build());
+                        itemParticipants.add(ItemParticipant.builder()
+                                .item(item)
+                                .user(user)
+                                .shareAmount(share)
+                                .build());
 
-                    userTotalShareMap.put(user.getId(), userTotalShareMap.getOrDefault(user.getId(), BigDecimal.ZERO).add(share));
+                        userTotalShareMap.put(user.getId(), userTotalShareMap.getOrDefault(user.getId(), BigDecimal.ZERO).add(share));
+                    }
+                    itemParticipantRepository.saveAll(itemParticipants);
                 }
-                itemParticipantRepository.saveAll(itemParticipants);
             }
             items.add(item);
         }
 
-        // Save ExpenseParticipants for ITEM split
-        List<ExpenseParticipant> expenseParticipants = new ArrayList<>();
-        for (Long uId : userTotalShareMap.keySet()) {
-            User user = userRepository.findById(uId).orElseThrow();
-            expenseParticipants.add(ExpenseParticipant.builder()
-                    .expense(expense)
-                    .user(user)
-                    .splitType(SplitType.ITEM)
-                    .amount(userTotalShareMap.get(uId))
-                    .build());
+        if (isItemSplit) {
+            // Save ExpenseParticipants for ITEM split
+            List<ExpenseParticipant> expenseParticipants = new ArrayList<>();
+            for (Long uId : userTotalShareMap.keySet()) {
+                User user = userRepository.findById(uId).orElseThrow();
+                expenseParticipants.add(ExpenseParticipant.builder()
+                        .expense(expense)
+                        .user(user)
+                        .splitType(SplitType.ITEM)
+                        .amount(userTotalShareMap.get(uId))
+                        .build());
+            }
+            expenseParticipantRepository.saveAll(expenseParticipants);
         }
-        expenseParticipantRepository.saveAll(expenseParticipants);
 
         return items;
     }
@@ -366,7 +375,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                     expense.getPayer(),
                     "Khoản chi cần xem lại",
                     target.getUser().getFullName() + " không đồng ý khoản chi \""
-                            + expense.getTitle() + "\": " + trimmedComment,
+                    + expense.getTitle() + "\": " + trimmedComment,
                     "EXPENSE_DISPUTED",
                     Map.of(
                             "groupId", String.valueOf(expense.getGroup().getId()),
@@ -411,7 +420,9 @@ public class ExpenseServiceImpl implements ExpenseService {
 
     private void recordExpenseUpdatedInChat(Expense expense, Long editorUserId, BigDecimal oldTotal) {
         User editor = userRepository.findById(editorUserId).orElse(null);
-        if (editor == null) return;
+        if (editor == null) {
+            return;
+        }
         String text = String.format(
                 "[Hệ thống] %s đã chỉnh sửa khoản chi \"%s\" (%s → %sđ). Mời mọi người xác nhận lại.",
                 editor.getFullName(),
@@ -530,10 +541,14 @@ public class ExpenseServiceImpl implements ExpenseService {
                 throw new IllegalArgumentException("Danh sách người tham gia bị trùng");
             }
             switch (request.getSplitType()) {
-                case AMOUNT -> requirePositive(participant.getAmount(), "Số tiền chia");
-                case PERCENT -> requirePositive(participant.getPercentage(), "Phần trăm chia");
-                case WEIGHT -> requirePositive(participant.getWeight(), "Trọng số chia");
-                default -> { }
+                case AMOUNT ->
+                    requirePositive(participant.getAmount(), "Số tiền chia");
+                case PERCENT ->
+                    requirePositive(participant.getPercentage(), "Phần trăm chia");
+                case WEIGHT ->
+                    requirePositive(participant.getWeight(), "Trọng số chia");
+                default -> {
+                }
             }
         }
 

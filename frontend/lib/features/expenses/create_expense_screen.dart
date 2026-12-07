@@ -370,15 +370,16 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
                   'weight': m.weight
                 })
             .toList(),
-        if (_splitMode == SplitMode.item)
+        if (_items.isNotEmpty)
           'items': _items
               .map((item) => {
                     'itemName': item.name,
                     'quantity': 1,
                     'unitPrice': item.price,
-                    'participants': item.assignedMemberIds
-                        .map((id) => {'userId': int.parse(id)})
-                        .toList(),
+                    if (_splitMode == SplitMode.item)
+                      'participants': item.assignedMemberIds
+                          .map((id) => {'userId': int.parse(id)})
+                          .toList(),
                   })
               .toList(),
       };
@@ -650,8 +651,23 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
           .format(applied.totalAmount)
           .replaceAll('₫', '')
           .trim();
-      _items = applied.items;
-      _splitMode = applied.totalOnly ? SplitMode.equal : SplitMode.item;
+      final defaultAssigneeIds = _members
+          .where((m) => m.isSelected)
+          .map((m) => m.id)
+          .toList();
+      _items = applied.items
+          .map((item) => item.assignedMemberIds.isEmpty
+              ? ExpenseItemDetail(
+                  id: item.id,
+                  name: item.name,
+                  price: item.price,
+                  assignedMemberIds: List<String>.from(defaultAssigneeIds),
+                )
+              : item)
+          .toList();
+      _splitMode = (applied.totalOnly || _items.isEmpty)
+          ? SplitMode.equal
+          : SplitMode.item;
       _recalculateSplit();
     });
   }
@@ -742,6 +758,11 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
 
                           // --- 2. QUÉT HÓA ĐƠN OCR ---
                           _buildReceiptSection(),
+                          if (_items.isNotEmpty &&
+                              _splitMode != SplitMode.item) ...[
+                            const SizedBox(height: AppDimensions.s12),
+                            _buildScannedItemsSummaryCard(),
+                          ],
                           const SizedBox(height: AppDimensions.s16),
 
                           // --- 3. NGƯỜI TRẢ TIỀN & NGÀY ---
@@ -820,6 +841,60 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
   }
 
   // --- CARD TIÊU ĐỀ KHOẢN CHI & DANH MỤC HORIZONTAL SCROLL ---
+  Widget _buildScannedItemsSummaryCard() {
+    return PremiumSurface(
+      padding: const EdgeInsets.all(AppDimensions.s16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.receipt_long_outlined,
+                  size: 18, color: AppColors.p500),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Chi tiết các món từ hóa đơn OCR (${_items.length})',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: AppColors.navy900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 18, color: AppColors.n100),
+          for (final item in _items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.name,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.n800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    currencyFormatter.format(item.price),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTitleAndCategoryCard() =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Danh mục', style: TextStyle(fontWeight: FontWeight.w600)),
