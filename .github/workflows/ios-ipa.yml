@@ -51,6 +51,28 @@ jobs:
             printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > ios/Runner/GoogleService-Info.plist
           fi
 
+          IOS_CLIENT_ID="${FIREBASE_IOS_CLIENT_ID:-}"
+          REVERSED_ID=""
+          if [ -f ios/Runner/GoogleService-Info.plist ]; then
+            PLIST_CLIENT_ID="$(/usr/libexec/PlistBuddy -c 'Print :CLIENT_ID' ios/Runner/GoogleService-Info.plist 2>/dev/null || true)"
+            PLIST_REVERSED="$(/usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' ios/Runner/GoogleService-Info.plist 2>/dev/null || true)"
+            [ -z "$IOS_CLIENT_ID" ] && IOS_CLIENT_ID="$PLIST_CLIENT_ID"
+            REVERSED_ID="$PLIST_REVERSED"
+          fi
+          if [ -n "$IOS_CLIENT_ID" ] && ! grep -q '^FIREBASE_IOS_CLIENT_ID=' .env; then
+            printf 'FIREBASE_IOS_CLIENT_ID=%s\n' "$IOS_CLIENT_ID" >> .env
+          fi
+          if [ -z "$REVERSED_ID" ] && [ -n "$IOS_CLIENT_ID" ]; then
+            REVERSED_ID="$(printf '%s' "$IOS_CLIENT_ID" | awk -F. '{for (i=NF; i>1; i--) printf "%s.", $i; printf "%s", $1}')"
+          fi
+          if [ -n "$IOS_CLIENT_ID" ]; then
+            /usr/libexec/PlistBuddy -c "Set :GIDClientID $IOS_CLIENT_ID" ios/Runner/Info.plist 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :GIDClientID string $IOS_CLIENT_ID" ios/Runner/Info.plist
+          fi
+          if [ -n "$REVERSED_ID" ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:1:CFBundleURLSchemes:0 $REVERSED_ID" ios/Runner/Info.plist 2>/dev/null || true
+          fi
+
       - name: Build iOS release (no codesign)
         working-directory: frontend
         run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL="${{ inputs.api_base_url }}"
@@ -58,6 +80,9 @@ jobs:
       - name: Package unsigned IPA
         working-directory: frontend
         run: |
+          if [ -f ios/Runner/GoogleService-Info.plist ]; then
+            cp ios/Runner/GoogleService-Info.plist build/ios/iphoneos/Runner.app/
+          fi
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
           cd build/ipa
