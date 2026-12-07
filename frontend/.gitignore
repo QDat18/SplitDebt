@@ -12,6 +12,7 @@
 .swiftpm/
 .env
 android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
 firebase.json
 migrate_working_dir/
 

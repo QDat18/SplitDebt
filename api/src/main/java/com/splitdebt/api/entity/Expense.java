@@ -59,4 +59,7 @@ public class Expense extends BaseEntity {
 
     @Column(name = "edited_at")
     private LocalDateTime editedAt;
+
+    @Column(name = "share_token", unique = true, length = 64)
+    private String shareToken;
 }

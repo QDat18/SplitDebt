@@ -103,6 +103,17 @@ public class GroupController {
                 .body(ApiResponse.ok("Member added successfully", dto));
     }
 
+    @PostMapping("/{groupId}/guests")
+    public ResponseEntity<ApiResponse<GroupMemberResponseDto>> addGuestMember(
+            @PathVariable Long groupId,
+            @RequestBody java.util.Map<String, String> body) {
+        Long currentUserId = resolveCurrentUserId();
+        String fullName = body != null ? body.get("fullName") : null;
+        GroupMemberResponseDto dto = groupService.addGuestMember(groupId, fullName, currentUserId);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Đã thêm thành viên khách", dto));
+    }
+
     @DeleteMapping("/{groupId}/members/me")
     public ResponseEntity<ApiResponse<Void>> leaveGroup(
             @PathVariable Long groupId) {

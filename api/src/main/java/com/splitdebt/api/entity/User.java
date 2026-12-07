@@ -47,6 +47,10 @@ public class User extends BaseEntity {
     @Column(name = "momo_phone", length = 20)
     private String momoPhone;
 
+    @Column(name = "is_guest")
+    @Builder.Default
+    private Boolean guest = false;
+
     @Column(name = "deleted_at")
     private java.time.LocalDateTime deletedAt;
 }

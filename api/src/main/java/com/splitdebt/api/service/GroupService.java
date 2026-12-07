@@ -25,6 +25,8 @@ public interface GroupService {
 
     GroupMemberResponseDto addGroupMember(Long groupId, AddMemberRequestDto request, Long currentUserId);
 
+    GroupMemberResponseDto addGuestMember(Long groupId, String fullName, Long currentUserId);
+
     List<GroupMemberResponseDto> getGroupMembers(Long groupId, Long currentUserId);
 
     void leaveGroup(Long groupId, Long currentUserId);

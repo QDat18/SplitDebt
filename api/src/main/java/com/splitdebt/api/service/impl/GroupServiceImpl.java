@@ -228,6 +228,42 @@ public class GroupServiceImpl implements GroupService {
     }
 
     @Override
+    @Transactional
+    public GroupMemberResponseDto addGuestMember(Long groupId, String fullName, Long currentUserId) {
+        Group group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new GroupNotFoundException("Group not found with ID: " + groupId));
+        groupAccessService.requireActiveMember(groupId, currentUserId);
+
+        if (fullName == null || fullName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Tên thành viên khách không được để trống");
+        }
+        String cleanName = fullName.trim();
+        if (!cleanName.endsWith("(Khách)")) {
+            cleanName = cleanName + " (Khách)";
+        }
+        if (cleanName.length() > 100) {
+            cleanName = cleanName.substring(0, 100);
+        }
+
+        User guestUser = userRepository.save(User.builder()
+                .fullName(cleanName)
+                .email("guest-" + java.util.UUID.randomUUID() + "@guest.splitdebt.local")
+                .passwordHash("GUEST_NO_LOGIN")
+                .guest(true)
+                .build());
+
+        GroupMember savedMember = groupMemberRepository.save(GroupMember.builder()
+                .group(group)
+                .user(guestUser)
+                .role(GroupRole.MEMBER)
+                .status(com.splitdebt.api.entity.enums.GroupMemberStatus.ACTIVE)
+                .lastReadMessageId(groupMessageRepository.findLatestMessageId(group.getId()))
+                .build());
+
+        return mapToMemberResponseDto(savedMember);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<GroupMemberResponseDto> getGroupMembers(Long groupId, Long currentUserId) {
         if (!groupRepository.existsById(groupId)) {
