@@ -98,17 +98,17 @@ public class PublicBillController {
                 .body(wrapPage("Hóa đơn: " + expense.getTitle(), body.toString()));
     }
 
-    @GetMapping(value = "/orders/{orderId}", produces = "text/html; charset=UTF-8")
+    @GetMapping(value = "/orders/{shareToken}", produces = "text/html; charset=UTF-8")
     @Transactional(readOnly = true)
-    public ResponseEntity<String> getPublicOrder(@PathVariable Long orderId) {
-        GroupOrderSession session = groupOrderSessionRepository.findById(orderId).orElse(null);
+    public ResponseEntity<String> getPublicOrder(@PathVariable String shareToken) {
+        GroupOrderSession session = groupOrderSessionRepository.findByShareToken(shareToken).orElse(null);
         if (session == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .contentType(MediaType.parseMediaType("text/html; charset=UTF-8"))
                     .body(wrapPage("Không tìm thấy đơn nhóm", "<div class='card'><h2>Không tìm thấy phiên đặt đơn</h2><p class='muted'>Đơn nhóm này không tồn tại hoặc đã bị xóa.</p></div>"));
         }
 
-        List<GroupOrderItem> items = groupOrderItemRepository.findBySessionIdOrderByCreatedAtAsc(orderId);
+        List<GroupOrderItem> items = groupOrderItemRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
         List<GroupOrderService.MemberBreakdown> breakdown = groupOrderService.calculateBreakdown(items, session);
         BigDecimal grandTotal = breakdown.stream()
                 .map(GroupOrderService.MemberBreakdown::finalAmount)

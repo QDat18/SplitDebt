@@ -10,6 +10,7 @@ import '../../core/navigation/route_observer.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/visible_poller.dart';
 import '../../data/repositories/auth_repository.dart';
+import 'notification_badge_store.dart';
 import 'notification_merge.dart';
 import 'push_notification_service.dart';
 
@@ -121,6 +122,7 @@ class _NotificationScreenState extends State<NotificationScreen>
         _error = null;
         _loading = false;
       });
+      NotificationBadgeStore.instance.updateFromItems(mergedList);
     } catch (e) {
       if (!mounted || version != _version) return;
       final hasData = _hasData;
@@ -177,6 +179,7 @@ class _NotificationScreenState extends State<NotificationScreen>
       _pendingReadIds.add(id);
     }
     setState(() => item['isRead'] = true);
+    NotificationBadgeStore.instance.updateFromItems(_items);
     try {
       await dioClient.patch('/notifications/$id/read',
           queryParameters: {'userId': _userId});
@@ -260,7 +263,11 @@ class _NotificationScreenState extends State<NotificationScreen>
                     ])),
       );
   String _date(dynamic value) {
-    final date = DateTime.tryParse(value?.toString() ?? '');
+    final raw = value?.toString().trim() ?? '';
+    if (raw.isEmpty) return '';
+    final hasZone =
+        raw.endsWith('Z') || RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(raw);
+    final date = DateTime.tryParse(hasZone ? raw : '${raw}Z');
     return date == null
         ? ''
         : DateFormat('dd/MM/yyyy HH:mm').format(date.toLocal());
@@ -270,9 +277,22 @@ class _NotificationScreenState extends State<NotificationScreen>
 class NotificationBell extends StatelessWidget {
   const NotificationBell({super.key});
   @override
-  Widget build(BuildContext context) => IconButton(
-      tooltip: 'Thông báo',
-      icon: const Icon(Icons.notifications_none_rounded),
-      onPressed: () => Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const NotificationScreen())));
+  Widget build(BuildContext context) => ValueListenableBuilder<NotificationBadgeCounts>(
+        valueListenable: NotificationBadgeStore.instance.counts,
+        builder: (context, counts, _) => IconButton(
+          tooltip: 'Thông báo',
+          icon: counts.total > 0
+              ? Badge.count(
+                  count: counts.total,
+                  maxCount: 99,
+                  backgroundColor: const Color(0xFFEF4444),
+                  textColor: Colors.white,
+                  child: const Icon(Icons.notifications_none_rounded),
+                )
+              : const Icon(Icons.notifications_none_rounded),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const NotificationScreen()),
+          ),
+        ),
+      );
 }

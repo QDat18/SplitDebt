@@ -305,6 +305,7 @@ public class NicheFeaturesControllerTest {
 
         JsonNode created = objectMapper.readTree(createRes.getResponse().getContentAsString());
         long orderId = created.path("data").path("id").asLong();
+        String shareToken = created.path("data").path("shareToken").asText();
 
         mockMvc.perform(post("/api/v1/orders/" + orderId + "/items")
                         .header("Authorization", token)
@@ -317,8 +318,8 @@ public class NicheFeaturesControllerTest {
                         ))))
                 .andExpect(status().isOk());
 
-        // Unauthenticated GET /public/orders/{orderId}
-        mockMvc.perform(get("/public/orders/" + orderId))
+        // Unauthenticated GET /public/orders/{shareToken}
+        mockMvc.perform(get("/public/orders/" + shareToken))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"))
                 .andExpect(content().string(allOf(

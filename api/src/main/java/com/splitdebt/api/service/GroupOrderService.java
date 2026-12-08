@@ -10,23 +10,26 @@ import com.splitdebt.api.dto.request.ExpenseParticipantRequest;
 import com.splitdebt.api.dto.request.ItemParticipantRequest;
 import com.splitdebt.api.dto.response.ExpenseResponse;
 import com.splitdebt.api.entity.*;
+import com.splitdebt.api.entity.enums.GroupFundTransactionType;
 import com.splitdebt.api.entity.enums.GroupOrderStatus;
 import com.splitdebt.api.entity.enums.ShippingSplitMode;
 import com.splitdebt.api.entity.enums.SplitType;
 import com.splitdebt.api.exception.GroupPermissionException;
 import com.splitdebt.api.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
-@RequiredArgsConstructor
 public class GroupOrderService {
 
     private final GroupOrderSessionRepository sessionRepository;
@@ -37,6 +40,48 @@ public class GroupOrderService {
     private final ExpenseService expenseService;
     private final NotificationService notificationService;
     private final GroupMemberRepository groupMemberRepository;
+    private final GroupFundTransactionRepository groupFundTransactionRepository;
+    private final ObjectProvider<GroupChatBotService> groupChatBotServiceProvider;
+
+    @Autowired
+    public GroupOrderService(
+            GroupOrderSessionRepository sessionRepository,
+            GroupOrderItemRepository itemRepository,
+            GroupRepository groupRepository,
+            UserRepository userRepository,
+            GroupAccessService groupAccessService,
+            ExpenseService expenseService,
+            NotificationService notificationService,
+            GroupMemberRepository groupMemberRepository,
+            GroupFundTransactionRepository groupFundTransactionRepository,
+            ObjectProvider<GroupChatBotService> groupChatBotServiceProvider
+    ) {
+        this.sessionRepository = sessionRepository;
+        this.itemRepository = itemRepository;
+        this.groupRepository = groupRepository;
+        this.userRepository = userRepository;
+        this.groupAccessService = groupAccessService;
+        this.expenseService = expenseService;
+        this.notificationService = notificationService;
+        this.groupMemberRepository = groupMemberRepository;
+        this.groupFundTransactionRepository = groupFundTransactionRepository;
+        this.groupChatBotServiceProvider = groupChatBotServiceProvider;
+    }
+
+    public GroupOrderService(
+            GroupOrderSessionRepository sessionRepository,
+            GroupOrderItemRepository itemRepository,
+            GroupRepository groupRepository,
+            UserRepository userRepository,
+            GroupAccessService groupAccessService,
+            ExpenseService expenseService,
+            NotificationService notificationService,
+            GroupMemberRepository groupMemberRepository
+    ) {
+        this(sessionRepository, itemRepository, groupRepository, userRepository,
+                groupAccessService, expenseService, notificationService, groupMemberRepository,
+                null, null);
+    }
 
     public record MemberBreakdown(
             Long userId,
@@ -55,11 +100,14 @@ public class GroupOrderService {
             String storeName,
             String sourceUrl,
             ShippingSplitMode shippingSplitMode,
+            ShippingSplitMode discountSplitMode,
             BigDecimal shippingFee,
             BigDecimal freeshipDiscount,
             BigDecimal orderDiscount,
             GroupOrderStatus status,
             Long convertedExpenseId,
+            boolean paidFromFund,
+            String shareToken,
             LocalDateTime deadline,
             List<Map<String, Object>> items,
             List<Map<String, Object>> aggregatedItems,
@@ -99,6 +147,7 @@ public class GroupOrderService {
                 .storeName(storeName.trim())
                 .sourceUrl(sourceUrl != null ? sourceUrl.trim() : null)
                 .shippingSplitMode(splitMode != null ? splitMode : ShippingSplitMode.PROPORTIONAL)
+                .shareToken(UUID.randomUUID().toString())
                 .deadline(LocalDateTime.now().plusMinutes(mins))
                 .build());
 
@@ -112,6 +161,16 @@ public class GroupOrderService {
                         Map.of("groupId", String.valueOf(groupId), "orderId", String.valueOf(session.getId()))
                 );
             }
+        }
+        GroupChatBotService bot = groupChatBotServiceProvider.getIfAvailable();
+        if (bot != null) {
+            bot.postBotNotice(
+                    group,
+                    "🛵 Mở phiên đặt đơn nhóm: " + session.getStoreName() + "\n"
+                            + "• Người mở: " + creator.getFullName() + "\n"
+                            + "• Thời gian gom: " + mins + " phút\n"
+                            + "Gõ /dat <giá> <tên món> ngay tại đây hoặc mở mục Đặt đơn Grab để chọn món!"
+            );
         }
         return toDto(session);
     }
@@ -195,6 +254,30 @@ public class GroupOrderService {
             ShippingSplitMode splitMode,
             Long currentUserId
     ) {
+        Object res = convertOrder(
+                sessionId,
+                shippingFee,
+                freeshipDiscount,
+                orderDiscount,
+                splitMode,
+                null,
+                false,
+                currentUserId
+        );
+        return (ExpenseResponse) res;
+    }
+
+    @Transactional
+    public Object convertOrder(
+            Long sessionId,
+            BigDecimal shippingFee,
+            BigDecimal freeshipDiscount,
+            BigDecimal orderDiscount,
+            ShippingSplitMode splitMode,
+            ShippingSplitMode discountSplitMode,
+            boolean payFromGroupFund,
+            Long currentUserId
+    ) {
         GroupOrderSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên đặt đơn"));
         groupAccessService.requireActiveMember(session.getGroup().getId(), currentUserId);
@@ -216,11 +299,52 @@ public class GroupOrderService {
         if (splitMode != null) {
             session.setShippingSplitMode(splitMode);
         }
+        if (discountSplitMode != null) {
+            session.setDiscountSplitMode(discountSplitMode);
+        }
 
         List<MemberBreakdown> breakdown = calculateBreakdown(items, session);
         BigDecimal grandTotal = breakdown.stream()
                 .map(MemberBreakdown::finalAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (payFromGroupFund) {
+            BigDecimal fundBalance = computeGroupFundBalance(session.getGroup().getId());
+            if (fundBalance.compareTo(grandTotal) < 0) {
+                throw new IllegalArgumentException(
+                        "Quỹ nhóm hiện chỉ còn " + vnd(fundBalance) + ", không đủ để thanh toán đơn " + vnd(grandTotal)
+                );
+            }
+            User creator = userRepository.findById(currentUserId).orElseThrow();
+            groupFundTransactionRepository.save(GroupFundTransaction.builder()
+                    .group(session.getGroup())
+                    .user(creator)
+                    .createdBy(creator)
+                    .type(GroupFundTransactionType.EXPENSE_PAYOUT)
+                    .amount(grandTotal)
+                    .note("Thanh toán đơn nhóm: " + session.getStoreName())
+                    .build());
+
+            session.setPaidFromFund(true);
+            session.setStatus(GroupOrderStatus.CONVERTED);
+            sessionRepository.save(session);
+
+            GroupChatBotService bot = groupChatBotServiceProvider.getIfAvailable();
+            if (bot != null) {
+                bot.postBotNotice(
+                        session.getGroup(),
+                        "🏦 Đơn nhóm " + session.getStoreName() + " đã chốt và trừ từ Quỹ nhóm!\n"
+                                + "• Tổng thanh toán: " + vnd(grandTotal) + "\n"
+                                + "• Số thành viên tham gia: " + breakdown.size() + " bạn"
+                );
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("paidFromFund", true);
+            result.put("totalAmount", grandTotal);
+            result.put("storeName", session.getStoreName());
+            result.put("breakdown", breakdown);
+            return result;
+        }
 
         CreateExpenseRequest req = new CreateExpenseRequest();
         req.setGroupId(session.getGroup().getId());
@@ -240,10 +364,54 @@ public class GroupOrderService {
         }).toList());
 
         ExpenseResponse created = expenseService.createExpense(req, currentUserId);
+        session.setPaidFromFund(false);
         session.setStatus(GroupOrderStatus.CONVERTED);
         session.setConvertedExpenseId(created.getId());
         sessionRepository.save(session);
+
+        // Gửi thông báo chi tiết từng người kèm hướng dẫn VietQR
+        for (MemberBreakdown mb : breakdown) {
+            if (mb.userId().equals(currentUserId) || mb.finalAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+            userRepository.findById(mb.userId()).ifPresent(target -> {
+                String msg = "Phần của bạn trong đơn " + session.getStoreName() + ": " + vnd(mb.finalAmount())
+                        + " (Món " + vnd(mb.itemsTotal()) + " + Ship " + vnd(mb.shippingShare())
+                        + " − Giảm " + vnd(mb.discountShare()) + "). Mở Thanh toán để quét VietQR trả "
+                        + session.getCreator().getFullName() + "!";
+                notificationService.createAndPush(
+                        target,
+                        "Chốt đơn nhóm " + session.getStoreName(),
+                        msg,
+                        "SETTLEMENT_NUDGE",
+                        Map.of(
+                                "groupId", String.valueOf(session.getGroup().getId()),
+                                "expenseId", String.valueOf(created.getId())
+                        )
+                );
+            });
+        }
         return created;
+    }
+
+    private BigDecimal computeGroupFundBalance(Long groupId) {
+        BigDecimal balance = BigDecimal.ZERO;
+        for (GroupFundTransaction tx : groupFundTransactionRepository.findByGroupIdOrderByCreatedAtDesc(groupId)) {
+            if (tx.getType() == GroupFundTransactionType.CONTRIBUTION) {
+                balance = balance.add(tx.getAmount());
+            } else if (tx.getType() == GroupFundTransactionType.EXPENSE_PAYOUT
+                    || tx.getType() == GroupFundTransactionType.REFUND) {
+                balance = balance.subtract(tx.getAmount());
+            }
+        }
+        return balance;
+    }
+
+    private String vnd(BigDecimal amount) {
+        if (amount == null) return "0 đ";
+        NumberFormat nf = NumberFormat.getNumberInstance(Locale.US);
+        nf.setMaximumFractionDigits(0);
+        return nf.format(amount.setScale(0, RoundingMode.HALF_UP)) + " đ";
     }
 
     /**
@@ -285,7 +453,7 @@ public class GroupOrderService {
                 userIds,
                 userItemsMap,
                 itemsSum,
-                false
+                session.getDiscountSplitMode() == ShippingSplitMode.EQUAL
         );
 
         List<MemberBreakdown> result = new ArrayList<>();
@@ -379,11 +547,14 @@ public class GroupOrderService {
                 s.getStoreName(),
                 s.getSourceUrl(),
                 s.getShippingSplitMode(),
+                s.getDiscountSplitMode(),
                 s.getShippingFee(),
                 s.getFreeshipDiscount(),
                 s.getOrderDiscount(),
                 s.getStatus(),
                 s.getConvertedExpenseId(),
+                s.isPaidFromFund(),
+                s.getShareToken(),
                 s.getDeadline(),
                 itemMaps,
                 aggregated,

@@ -90,15 +90,17 @@ public class GroupOrderController {
     public ResponseEntity<ApiResponse<?>> convertOrder(
             @PathVariable Long orderId,
             @RequestBody ConvertOrderRequest request) {
-        var expense = groupOrderService.convertToExpense(
+        var res = groupOrderService.convertOrder(
                 orderId,
                 request.getShippingFee(),
                 request.getFreeshipDiscount(),
                 request.getOrderDiscount(),
                 request.getShippingSplitMode(),
+                request.getDiscountSplitMode(),
+                Boolean.TRUE.equals(request.getPayFromGroupFund()),
                 currentUserId()
         );
-        return ResponseEntity.ok(ApiResponse.ok(expense));
+        return ResponseEntity.ok(ApiResponse.ok(res));
     }
 
     @Data
@@ -123,6 +125,8 @@ public class GroupOrderController {
         private BigDecimal freeshipDiscount;
         private BigDecimal orderDiscount;
         private ShippingSplitMode shippingSplitMode;
+        private ShippingSplitMode discountSplitMode;
+        private Boolean payFromGroupFund;
     }
 }
 

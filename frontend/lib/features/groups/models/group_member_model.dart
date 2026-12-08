@@ -8,6 +8,7 @@ class GroupMemberModel {
   final String email;
   final String? avatarUrl;
   final String role;
+  final bool guest;
   final DateTime? joinedAt;
 
   GroupMemberModel({
@@ -18,6 +19,7 @@ class GroupMemberModel {
     required this.email,
     this.avatarUrl,
     required this.role,
+    this.guest = false,
     this.joinedAt,
   });
 
@@ -30,6 +32,8 @@ class GroupMemberModel {
       email: json['email'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String?,
       role: json['role'] as String? ?? 'MEMBER',
+      guest: json['guest'] == true ||
+          (json['email']?.toString().endsWith('@guest.local') ?? false),
       joinedAt: json['joinedAt'] != null
           ? DateTime.tryParse(json['joinedAt'].toString())
           : null,

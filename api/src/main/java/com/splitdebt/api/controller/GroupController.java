@@ -130,4 +130,20 @@ public class GroupController {
         groupService.removeMember(groupId, userId, currentUserId);
         return ResponseEntity.ok(ApiResponse.ok("Member removed successfully", null));
     }
+
+    @PutMapping("/{groupId}/members/{userId}/role")
+    public ResponseEntity<ApiResponse<GroupMemberResponseDto>> updateMemberRole(
+            @PathVariable Long groupId,
+            @PathVariable Long userId,
+            @RequestBody UpdateRoleRequest request) {
+        Long currentUserId = resolveCurrentUserId();
+        return ResponseEntity.ok(ApiResponse.ok(
+                groupService.updateMemberRole(groupId, userId, request.getRole(), currentUserId)
+        ));
+    }
+
+    @lombok.Data
+    public static class UpdateRoleRequest {
+        private com.splitdebt.api.entity.enums.GroupRole role;
+    }
 }

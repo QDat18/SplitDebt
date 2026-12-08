@@ -15,9 +15,12 @@ import '../../expenses/expense_read_screen.dart';
 import '../../expenses/recurring_expense_screen.dart';
 import '../../settlements/group_settlement_screen.dart';
 import '../../chat/group_chat_screen.dart';
+import '../data/group_board_repository.dart';
+import '../models/group_board_model.dart';
 import '../models/group_member_model.dart';
 import '../models/group_model.dart';
 import '../providers/group_provider.dart';
+import '../widgets/group_board_tab.dart';
 import 'add_member_dialog.dart';
 import 'group_invite_dialog.dart';
 import 'group_settings_screen.dart';
@@ -26,25 +29,32 @@ import 'group_fund_screen.dart';
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final GroupModel group;
+  final int initialTab;
 
-  const GroupDetailScreen({super.key, required this.group});
+  const GroupDetailScreen({
+    super.key,
+    required this.group,
+    this.initialTab = 0,
+  });
 
   @override
   ConsumerState<GroupDetailScreen> createState() => _GroupDetailScreenState();
 }
 
 class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
-  int _tab = 0;
+  late int _tab;
   int _expenseFilter = 0;
   int? _user;
   List<Map<String, dynamic>> _expenses = [];
   Map<String, dynamic> _debt = {};
+  GroupBoardPost? _boardHighlight;
   bool _loading = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab;
     _load();
   }
 
@@ -67,6 +77,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         _loading = false;
         _error = null;
       });
+      _loadBoardHighlight();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -74,6 +85,22 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
           _loading = false;
         });
       }
+    }
+  }
+
+  Future<void> _loadBoardHighlight() async {
+    try {
+      final gid = int.tryParse(widget.group.id);
+      if (gid == null) return;
+      final posts = await GroupBoardRepository().listPosts(gid);
+      if (!mounted) return;
+      final highlight = posts.cast<GroupBoardPost?>().firstWhere(
+            (p) => p != null && (p.pinned || (p.isPoll && !p.closed)),
+            orElse: () => null,
+          );
+      setState(() => _boardHighlight = highlight);
+    } catch (_) {
+      // Optional banner; ignore transient errors
     }
   }
 
@@ -257,6 +284,64 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             ),
           );
         }
+      }
+    }
+  }
+
+  Future<void> _changeMemberRole(GroupMemberModel member, String newRole) async {
+    if (newRole == 'OWNER') {
+      final ok = await showAdaptiveDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog.adaptive(
+          title: const Text('Chuyển quyền Trưởng nhóm?'),
+          content: Text(
+            'Bạn có chắc muốn chuyển quyền Trưởng nhóm cho "${member.fullName}"? Bạn sẽ trở thành Quản trị viên.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Huỷ'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Chuyển quyền',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+
+    try {
+      await dioClient.put(
+        '/groups/${widget.group.id}/members/${member.userId}/role',
+        data: {'role': newRole},
+      );
+      ref.invalidate(groupMembersProvider(widget.group.id));
+      ref.invalidate(userGroupsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              newRole == 'OWNER'
+                  ? 'Đã chuyển quyền Trưởng nhóm cho ${member.fullName}'
+                  : 'Đã cập nhật vai trò của ${member.fullName}',
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     }
   }
@@ -619,7 +704,61 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
+            if (_boardHighlight != null) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _tab = 1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF4F46E5).withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _boardHighlight!.isPoll
+                            ? Icons.poll_rounded
+                            : Icons.campaign_rounded,
+                        size: 18,
+                        color: const Color(0xFF4F46E5),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_boardHighlight!.pinned ? "Ghim · " : ""}${_boardHighlight!.title}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.n900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'Bảng tin →',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF4F46E5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ] else
+              const SizedBox(height: 6),
 
             // Cupertino Segmented Control chuẩn Apple HIG
             SizedBox(
@@ -631,33 +770,48 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 padding: const EdgeInsets.all(3),
                 children: const {
                   0: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: Text(
                       'Chi tiêu',
+                      maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.n800,
                       ),
                     ),
                   ),
                   1: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: Text(
-                      'Thành viên',
+                      'Bảng tin',
+                      maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.n800,
                       ),
                     ),
                   ),
                   2: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: Text(
-                      'Số dư nợ',
+                      'Số dư',
+                      maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.n800,
+                      ),
+                    ),
+                  ),
+                  3: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    child: Text(
+                      'Thành viên',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.n800,
                       ),
@@ -886,7 +1040,20 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 }),
               ],
             ] else if (_tab == 1) ...[
-              // Tab 1: Thành viên nhóm
+              // Tab 1: Bảng tin & Bình chọn nhóm
+              GroupBoardTab(
+                groupId: int.tryParse(widget.group.id) ?? 0,
+                groupName: widget.group.name,
+                onBoardChanged: _loadBoardHighlight,
+                onCreateExpenseFromPost: (title) => _open(
+                  CreateExpenseScreen(
+                    groupId: int.tryParse(widget.group.id),
+                    initialTitle: title,
+                  ),
+                ),
+              ),
+            ] else if (_tab == 3) ...[
+              // Tab 3: Thành viên nhóm
               members.when(
                 data: (list) => Column(
                   children: [
@@ -931,21 +1098,51 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                               subtitle: Text(
                                 list[i].role == 'OWNER'
                                     ? 'Trưởng nhóm'
-                                    : 'Thành viên',
+                                    : list[i].role == 'ADMIN'
+                                        ? 'Quản trị viên'
+                                        : 'Thành viên',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.n500,
                                 ),
                               ),
                               trailing: widget.group.isAdminOrOwner && !list[i].isOwner
-                                  ? IconButton(
-                                      tooltip: 'Xoá thành viên',
+                                  ? PopupMenuButton<String>(
                                       icon: const Icon(
-                                        Icons.person_remove_outlined,
-                                        size: 18,
-                                        color: AppColors.error,
+                                        Icons.more_horiz_rounded,
+                                        size: 20,
+                                        color: AppColors.n600,
                                       ),
-                                      onPressed: () => _removeMember(list[i]),
+                                      onSelected: (action) {
+                                        if (action == 'REMOVE') {
+                                          _removeMember(list[i]);
+                                        } else {
+                                          _changeMemberRole(list[i], action);
+                                        }
+                                      },
+                                      itemBuilder: (_) => [
+                                        if (widget.group.isOwner && !list[i].guest) ...[
+                                          PopupMenuItem(
+                                            value: list[i].role == 'ADMIN' ? 'MEMBER' : 'ADMIN',
+                                            child: Text(
+                                              list[i].role == 'ADMIN'
+                                                  ? 'Đặt làm Thành viên'
+                                                  : 'Đặt làm Quản trị viên',
+                                            ),
+                                          ),
+                                          const PopupMenuItem(
+                                            value: 'OWNER',
+                                            child: Text('Chuyển quyền Trưởng nhóm'),
+                                          ),
+                                        ],
+                                        const PopupMenuItem(
+                                          value: 'REMOVE',
+                                          child: Text(
+                                            'Xoá khỏi nhóm',
+                                            style: TextStyle(color: AppColors.error),
+                                          ),
+                                        ),
+                                      ],
                                     )
                                   : null,
                             ),

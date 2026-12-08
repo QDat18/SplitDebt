@@ -908,6 +908,8 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
   Widget _buildBotQuickCommands() {
     const commands = [
       ('/chi ', 'Chi nhanh', Icons.add_card_rounded, true, false),
+      ('/dat ', 'Đặt món', Icons.fastfood_outlined, false, false),
+      ('/vote ', 'Tạo vote', Icons.poll_outlined, false, false),
       ('/sodu', 'Số dư', Icons.pie_chart_outline_rounded, false, true),
       ('/chot', 'Xén nợ', Icons.auto_fix_high_rounded, false, true),
       ('/nhacno', 'Nhắc nợ', Icons.notifications_none_rounded, false, true),
