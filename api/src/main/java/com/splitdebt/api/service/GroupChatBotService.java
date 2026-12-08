@@ -12,11 +12,15 @@ import com.splitdebt.api.dto.settlement.SmartSettlementDto;
 import com.splitdebt.api.entity.*;
 import com.splitdebt.api.entity.enums.GroupFundTransactionType;
 import com.splitdebt.api.entity.enums.GroupMemberStatus;
+import com.splitdebt.api.entity.enums.GroupOrderStatus;
+import com.splitdebt.api.entity.enums.GroupPostType;
 import com.splitdebt.api.entity.enums.SettlementStatus;
+import com.splitdebt.api.entity.enums.ShippingSplitMode;
 import com.splitdebt.api.entity.enums.SplitType;
 import com.splitdebt.api.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +60,9 @@ public class GroupChatBotService {
     private final GroupFundTransactionRepository groupFundTransactionRepository;
     private final NotificationService notificationService;
     private final ExpenseService expenseService;
+    private final GroupOrderSessionRepository groupOrderSessionRepository;
+    private final ObjectProvider<GroupOrderService> groupOrderServiceProvider;
+    private final ObjectProvider<GroupBoardService> groupBoardServiceProvider;
 
     @Transactional
     public void handleIfBotCommand(GroupMessage incoming) {
@@ -92,6 +99,25 @@ public class GroupChatBotService {
         }
     }
 
+    @Transactional
+    public void postBotNotice(Group group, String content) {
+        if (group == null || content == null || content.isBlank()) {
+            return;
+        }
+        try {
+            User botUser = getOrCreateBotUser();
+            GroupMessage botMsg = groupMessageRepository.save(GroupMessage.builder()
+                    .group(group)
+                    .sender(botUser)
+                    .content(content.trim())
+                    .clientMessageId(UUID.randomUUID().toString())
+                    .build());
+            groupChatPushService.notifyNewMessage(botMsg);
+        } catch (Exception ex) {
+            log.warn("Bot notice post warning: {}", ex.getMessage());
+        }
+    }
+
     private User getOrCreateBotUser() {
         return userRepository.findByEmail(BOT_EMAIL)
                 .orElseGet(() -> userRepository.save(User.builder()
@@ -111,6 +137,18 @@ public class GroupChatBotService {
         }
         if (lower.startsWith("/chi")) {
             return handleQuickExpense(groupId, sender, text.substring(4).trim());
+        }
+        if (lower.startsWith("/modon")) {
+            return handleOpenGroupOrder(groupId, sender, text.substring(6).trim());
+        }
+        if (lower.startsWith("/dat")) {
+            return handleAddGroupOrderItem(groupId, sender, text.substring(4).trim());
+        }
+        if (lower.startsWith("/vote")) {
+            return handleCreatePoll(groupId, sender, text.substring(5).trim());
+        }
+        if (lower.startsWith("/thongbao")) {
+            return handleCreateAnnouncement(groupId, sender, text.substring(9).trim());
         }
         if (lower.startsWith("/gopquy")) {
             return handleFundContribution(groupId, sender, text.substring(7).trim());
@@ -138,6 +176,20 @@ public class GroupChatBotService {
             return helpText();
         }
         String norm = normalizeVietnamese(body);
+        if (norm.contains("mo don") || norm.startsWith("dat don")) {
+            return handleOpenGroupOrder(groupId, sender, body);
+        }
+        if (norm.startsWith("dat ") || norm.contains("dat mon") || norm.contains("cho tui") || norm.contains("cho minh")) {
+            if (groupOrderSessionRepository.findFirstByGroupIdAndStatusOrderByCreatedAtDesc(groupId, GroupOrderStatus.OPEN).isPresent()) {
+                return handleAddGroupOrderItem(groupId, sender, body);
+            }
+        }
+        if (norm.contains("tao vote") || norm.contains("binh chon") || norm.startsWith("vote ")) {
+            return handleCreatePoll(groupId, sender, body);
+        }
+        if (norm.startsWith("thong bao")) {
+            return handleCreateAnnouncement(groupId, sender, body);
+        }
         if (norm.contains("so du") || norm.contains("ai no")) {
             return handleBalanceSummary(groupId);
         }
@@ -399,15 +451,147 @@ public class GroupChatBotService {
                 + "• Đã hoàn trả: " + vnd(refunded);
     }
 
+    private String handleOpenGroupOrder(Long groupId, User sender, String args) {
+        if (sender == null) {
+            return "🤖 [SplitDebt Bot] Không xác định được người gửi.";
+        }
+        GroupOrderService orderService = groupOrderServiceProvider.getIfAvailable();
+        if (orderService == null) {
+            return "🤖 [SplitDebt Bot] Dịch vụ Đặt đơn nhóm chưa sẵn sàng.";
+        }
+        String cleaned = args == null ? "" : args.trim()
+                .replaceAll("(?i)^(?:mở đơn|mo don|đặt đơn|dat don)\\s+", "")
+                .trim();
+        int minutes = 30;
+        Matcher minMatcher = Pattern.compile("(?i)\\s+(\\d{1,3})\\s*(?:p|phút|phut|min)\\s*$").matcher(cleaned);
+        if (minMatcher.find()) {
+            minutes = Math.max(5, Math.min(180, Integer.parseInt(minMatcher.group(1))));
+            cleaned = cleaned.substring(0, minMatcher.start()).trim();
+        }
+        if (cleaned.isEmpty()) {
+            return "🤖 [SplitDebt Bot] Bạn nhập tên quán giúp mình nhé.\nVí dụ: /modon Phúc Long 30p";
+        }
+        var created = orderService.createSession(
+                groupId, cleaned, null, ShippingSplitMode.PROPORTIONAL, minutes, sender.getId()
+        );
+        return "🤖 [SplitDebt Bot] Đã mở phiên đặt đơn #" + created.id() + "!\n"
+                + "• Quán: " + created.storeName() + "\n"
+                + "• Hạn gom món: " + minutes + " phút\n"
+                + "Thành viên gõ /dat <giá> <tên món> để thêm món ngay!";
+    }
+
+    private String handleAddGroupOrderItem(Long groupId, User sender, String args) {
+        if (sender == null) {
+            return "🤖 [SplitDebt Bot] Không xác định được người gửi.";
+        }
+        GroupOrderService orderService = groupOrderServiceProvider.getIfAvailable();
+        if (orderService == null) {
+            return "🤖 [SplitDebt Bot] Dịch vụ Đặt đơn nhóm chưa sẵn sàng.";
+        }
+        Optional<GroupOrderSession> openOpt = groupOrderSessionRepository
+                .findFirstByGroupIdAndStatusOrderByCreatedAtDesc(groupId, GroupOrderStatus.OPEN);
+        if (openOpt.isEmpty()) {
+            return "🤖 [SplitDebt Bot] Hiện nhóm chưa có phiên đặt đơn nào đang mở.\n"
+                    + "Gõ /modon <tên quán> 30p để mở phiên mới nhé!";
+        }
+        ParsedAmount parsed = parseAmount(args);
+        if (parsed.amount() == null || parsed.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            return "🤖 [SplitDebt Bot] Mình chưa thấy giá món.\nVí dụ: /dat 45k Trà sữa Ô long";
+        }
+        String itemName = parsed.remainingText()
+                .replaceAll("(?i)^(?:đặt|dat|món|mon|cho tui|cho mình|cho minh)\\s+", "")
+                .trim();
+        if (itemName.isEmpty()) {
+            return "🤖 [SplitDebt Bot] Bạn ghi thêm tên món nhé (VD: /dat 45k Trà sữa).";
+        }
+        GroupOrderSession session = openOpt.get();
+        orderService.addItem(session.getId(), itemName, 1, parsed.amount(), "Đặt qua Bot", sender.getId());
+        return "🤖 [SplitDebt Bot] Đã thêm món vào đơn " + session.getStoreName() + "!\n"
+                + "• Người đặt: " + sender.getFullName() + "\n"
+                + "• Món: " + itemName + " — " + vnd(parsed.amount());
+    }
+
+    private String handleCreatePoll(Long groupId, User sender, String args) {
+        if (sender == null) {
+            return "🤖 [SplitDebt Bot] Không xác định được người gửi.";
+        }
+        GroupBoardService boardService = groupBoardServiceProvider.getIfAvailable();
+        if (boardService == null) {
+            return "🤖 [SplitDebt Bot] Dịch vụ Bảng tin nhóm chưa sẵn sàng.";
+        }
+        String cleaned = args == null ? "" : args.trim()
+                .replaceAll("(?i)^(?:tạo vote|tao vote|bình chọn|binh chon|vote)\\s+", "")
+                .trim();
+        List<String> parts;
+        if (cleaned.contains("|")) {
+            parts = Arrays.stream(cleaned.split("\\|"))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+        } else if (cleaned.contains(":")) {
+            int idx = cleaned.indexOf(':');
+            String q = cleaned.substring(0, idx).trim();
+            List<String> opts = Arrays.stream(cleaned.substring(idx + 1).split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            parts = new ArrayList<>();
+            if (!q.isEmpty()) parts.add(q);
+            parts.addAll(opts);
+        } else {
+            parts = List.of();
+        }
+        if (parts.size() < 3) {
+            return "🤖 [SplitDebt Bot] Cú pháp tạo bình chọn:\n"
+                    + "/vote Ăn gì tối nay? | Lẩu Thái | Nướng BBQ | Ốc\n"
+                    + "Hoặc: @bot tạo vote Tối nay ăn gì: Lẩu, Nướng, Ốc";
+        }
+        String question = parts.get(0);
+        List<String> options = parts.subList(1, parts.size());
+        boardService.createPost(
+                groupId,
+                sender,
+                new GroupBoardService.CreatePostCommand(
+                        GroupPostType.POLL, question, null, false, false, false, true, null, options
+                )
+        );
+        return "🤖 [SplitDebt Bot] Đã tạo bình chọn trên Bảng tin nhóm: \"" + question + "\" (" + options.size() + " phương án)!";
+    }
+
+    private String handleCreateAnnouncement(Long groupId, User sender, String args) {
+        if (sender == null) {
+            return "🤖 [SplitDebt Bot] Không xác định được người gửi.";
+        }
+        GroupBoardService boardService = groupBoardServiceProvider.getIfAvailable();
+        if (boardService == null) {
+            return "🤖 [SplitDebt Bot] Dịch vụ Bảng tin nhóm chưa sẵn sàng.";
+        }
+        String title = args == null ? "" : args.trim()
+                .replaceAll("(?i)^(?:thông báo|thong bao)\\s+", "")
+                .trim();
+        if (title.isEmpty()) {
+            return "🤖 [SplitDebt Bot] Bạn nhập nội dung thông báo nhé.\nVí dụ: /thongbao Tối nay 8h họp chốt lịch Đà Lạt";
+        }
+        boardService.createPost(
+                groupId,
+                sender,
+                new GroupBoardService.CreatePostCommand(
+                        GroupPostType.ANNOUNCEMENT, title, null, false, false, false, false, null, List.of()
+                )
+        );
+        return "🤖 [SplitDebt Bot] Đã đăng thông báo lên Bảng tin & gửi push tới cả nhóm!";
+    }
+
     private String helpText() {
         return """
-                🤖 [SplitDebt Bot] Trợ lý tài chính nhóm (hỗ trợ tiếng Việt tự nhiên):
+                🤖 [SplitDebt Bot] Trợ lý hành động nhóm (Agent tiếng Việt):
                 • /chi 240k Lẩu thái @Hung @Lan — Tạo khoản chi nhanh
-                • /sodu — Xem số dư từng thành viên
-                • /chot — Gợi ý Xén nợ tối ưu
-                • /nhacno — Nhắc nợ & gửi push VietQR
-                • /quy | /gopquy 500k | /chiquy 200k xăng — Quản lý Quỹ nhóm
-                Mẹo: Có thể chat tự nhiên kiểu "@bot 1.5tr tiền phòng" hoặc "@bot xem số dư".""";
+                • /modon Phúc Long 30p — Mở phiên đặt đơn nhóm
+                • /dat 45k Trà sữa Ô long — Thêm món vào đơn đang mở
+                • /vote Ăn gì? | Lẩu | Nướng — Tạo bình chọn trên Bảng tin
+                • /thongbao Họp 8h tối — Đăng thông báo & push cả nhóm
+                • /quy | /gopquy 500k | /chiquy 200k — Quản lý Quỹ nhóm
+                • /sodu | /chot | /nhacno — Số dư, Xén nợ, Nhắc nợ VietQR""";
     }
 
     record ParsedAmount(BigDecimal amount, String remainingText) {}

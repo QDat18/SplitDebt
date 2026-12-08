@@ -196,6 +196,19 @@ class PushNotificationService {
             );
           }
           break;
+        case 'GROUP_BOARD_POST':
+          final group = await _fetchGroupModel(groupId);
+          if (group != null) {
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => GroupDetailScreen(
+                  group: group,
+                  initialTab: 1,
+                ),
+              ),
+            );
+          }
+          break;
         case 'GROUP_MEMBER_JOINED':
         case 'RECURRING_EXPENSE_CREATED':
           final group = await _fetchGroupModel(groupId);

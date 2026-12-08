@@ -65,11 +65,13 @@ class CreateExpenseScreen extends ConsumerStatefulWidget {
   final int? groupId;
   final bool isActive;
   final Map<String, dynamic>? editingExpense;
+  final String? initialTitle;
   const CreateExpenseScreen({
     super.key,
     this.groupId,
     this.isActive = true,
     this.editingExpense,
+    this.initialTitle,
   });
 
   @override
@@ -170,6 +172,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
       if (dateStr != null && dateStr.isNotEmpty) {
         _expenseDate = DateTime.tryParse(dateStr) ?? DateTime.now();
       }
+    } else if (widget.initialTitle != null &&
+        widget.initialTitle!.trim().isNotEmpty) {
+      _titleController.text = widget.initialTitle!.trim();
     }
 
     _members = [];

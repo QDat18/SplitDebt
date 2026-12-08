@@ -43,6 +43,29 @@ public class GroupOrderSession extends BaseEntity {
     @Builder.Default
     private ShippingSplitMode shippingSplitMode = ShippingSplitMode.PROPORTIONAL;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "discount_split_mode", nullable = false, length = 20)
+    @Builder.Default
+    private ShippingSplitMode discountSplitMode = ShippingSplitMode.PROPORTIONAL;
+
+    @Column(name = "paid_from_fund", nullable = false)
+    @Builder.Default
+    private boolean paidFromFund = false;
+
+    @Column(name = "deadline_warning_sent", nullable = false)
+    @Builder.Default
+    private boolean deadlineWarningSent = false;
+
+    @Column(name = "share_token", unique = true, length = 36)
+    private String shareToken;
+
+    @PrePersist
+    private void ensureShareToken() {
+        if (shareToken == null || shareToken.isBlank()) {
+            shareToken = java.util.UUID.randomUUID().toString();
+        }
+    }
+
     @Column(name = "shipping_fee", precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal shippingFee = BigDecimal.ZERO;

@@ -14,7 +14,9 @@ class AdaptiveNavigationShell extends StatelessWidget {
     required this.addLabel,
     required this.onSelect,
     required this.onQuickAdd,
-  }) : assert(labels.length == 4);
+    this.badges = const [0, 0, 0, 0],
+  })  : assert(labels.length == 4),
+        assert(badges.length == 4);
 
   final Widget child;
   final int selectedIndex;
@@ -22,6 +24,7 @@ class AdaptiveNavigationShell extends StatelessWidget {
   final String addLabel;
   final ValueChanged<int> onSelect;
   final VoidCallback onQuickAdd;
+  final List<int> badges;
 
   static const _icons = [
     CupertinoIcons.house,
@@ -91,8 +94,11 @@ class AdaptiveNavigationShell extends StatelessWidget {
                           destinations: [
                             for (var i = 0; i < labels.length; i++)
                               NavigationRailDestination(
-                                icon: Icon(_icons[i]),
-                                selectedIcon: Icon(_selectedIcons[i]),
+                                icon: _withBadge(Icon(_icons[i]), badges[i]),
+                                selectedIcon: _withBadge(
+                                  Icon(_selectedIcons[i]),
+                                  badges[i],
+                                ),
                                 label: Text(labels[i]),
                               ),
                           ],
@@ -180,10 +186,13 @@ class AdaptiveNavigationShell extends StatelessWidget {
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: Icon(
-                          selected ? _selectedIcons[index] : _icons[index],
-                          color: color,
-                          size: 23,
+                        child: _withBadge(
+                          Icon(
+                            selected ? _selectedIcons[index] : _icons[index],
+                            color: color,
+                            size: 23,
+                          ),
+                          badges[index],
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -207,6 +216,17 @@ class AdaptiveNavigationShell extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _withBadge(Widget icon, int count) {
+    if (count <= 0) return icon;
+    return Badge.count(
+      count: count,
+      maxCount: 99,
+      backgroundColor: const Color(0xFFEF4444),
+      textColor: Colors.white,
+      child: icon,
     );
   }
 }

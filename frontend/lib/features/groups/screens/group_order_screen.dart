@@ -1,5 +1,6 @@
 // Trách nhiệm file: Màn hình Đặt đơn nhóm (liên kết GrabFood/ShopeeFood) cho thành viên tự chọn món và chia ship/voucher minh bạch.
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -28,11 +29,39 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
   int? _currentUserId;
   bool _loading = true;
   bool _busy = false;
+  Timer? _countdownTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final hasOpen = _orders.any((o) => o['status'] == 'OPEN');
+      if (hasOpen) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  DateTime? _parseServerDeadline(dynamic rawValue) {
+    final raw = rawValue?.toString().trim() ?? '';
+    if (raw.isEmpty) return null;
+    final hasZone =
+        raw.endsWith('Z') || RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(raw);
+    return DateTime.tryParse(hasZone ? raw : '${raw}Z')?.toLocal();
+  }
+
+  String _formatCountdown(DateTime deadline) {
+    final diff = deadline.difference(DateTime.now());
+    if (diff.isNegative || diff.inSeconds <= 0) return 'Đã hết giờ gom';
+    final mins = diff.inMinutes;
+    final secs = diff.inSeconds % 60;
+    return 'Còn ${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
   Future<void> _load() async {
@@ -357,10 +386,17 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     }
   }
 
-  void _shareOrder(int orderId) {
+  void _shareOrder(Map<String, dynamic> order) {
+    final shareToken = order['shareToken']?.toString().trim();
+    if (shareToken == null || shareToken.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa có mã chia sẻ bảo mật cho đơn này')),
+      );
+      return;
+    }
     final origin =
         AppConstants.apiBaseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-    final url = '$origin/public/orders/$orderId';
+    final url = '$origin/public/orders/$shareToken';
     Clipboard.setData(ClipboardData(text: url));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -390,6 +426,9 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     final freeshipCtrl = TextEditingController(text: '0');
     final voucherCtrl = TextEditingController(text: '0');
     var mode = order['shippingSplitMode']?.toString() ?? 'PROPORTIONAL';
+    var discountMode =
+        order['discountSplitMode']?.toString() ?? 'PROPORTIONAL';
+    var payFromFund = false;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -415,7 +454,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                 TextField(
                   controller: voucherCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Voucher giảm toàn đơn (chia theo tỷ lệ)'),
+                  decoration: const InputDecoration(labelText: 'Voucher giảm toàn đơn'),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -428,6 +467,30 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                   onChanged: (v) {
                     if (v != null) setD(() => mode = v);
                   },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: discountMode,
+                  decoration: const InputDecoration(labelText: 'Chia Voucher giảm giá'),
+                  items: const [
+                    DropdownMenuItem(value: 'PROPORTIONAL', child: Text('Theo tỷ lệ giá món (Khuyên dùng)')),
+                    DropdownMenuItem(value: 'EQUAL', child: Text('Chia đều')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setD(() => discountMode = v);
+                  },
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile.adaptive(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Thanh toán bằng Quỹ nhóm'),
+                  subtitle: const Text(
+                    'Trừ thẳng số dư Quỹ nhóm thay vì ghi nợ từng bạn',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  value: payFromFund,
+                  onChanged: (v) => setD(() => payFromFund = v),
                 ),
               ],
             ),
@@ -462,10 +525,18 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
         'freeshipDiscount': freeship,
         'orderDiscount': voucher,
         'shippingSplitMode': mode,
+        'discountSplitMode': discountMode,
+        'payFromGroupFund': payFromFund,
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã chốt đơn nhóm và tạo khoản chi minh bạch!')),
+          SnackBar(
+            content: Text(
+              payFromFund
+                  ? 'Đã chốt đơn nhóm và trừ thẳng từ Quỹ nhóm!'
+                  : 'Đã chốt đơn nhóm và gửi thông báo VietQR tới từng thành viên!',
+            ),
+          ),
         );
       }
       await _load();
@@ -550,8 +621,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
     final url = order['sourceUrl']?.toString() ?? '';
-    final deadline = DateTime.tryParse(order['deadline']?.toString() ?? '');
-    final minsLeft = deadline?.difference(DateTime.now()).inMinutes;
+    final deadline = _parseServerDeadline(order['deadline']);
     final orderId = (order['id'] as num).toInt();
 
     final (statusText, statusBg, statusFg) = switch (status) {
@@ -583,7 +653,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Chia sẻ đơn nhóm công khai',
                 icon: const Icon(Icons.share_outlined, size: 19, color: AppColors.navy900),
-                onPressed: () => _shareOrder(orderId),
+                onPressed: () => _shareOrder(order),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -603,9 +673,48 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            'Chủ đơn: ${order['creatorName'] ?? ''}${isActiveOrder && minsLeft != null ? (minsLeft > 0 ? ' • Còn $minsLeft phút' : ' • Đã đến giờ chốt') : ''}',
-            style: const TextStyle(fontSize: 12, color: AppColors.n500),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Chủ đơn: ${order['creatorName'] ?? ''}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.n500),
+                ),
+              ),
+              if (isActiveOrder && deadline != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: deadline.difference(DateTime.now()).inMinutes < 5
+                        ? AppColors.warningTint
+                        : AppColors.p50,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.timer_outlined,
+                        size: 12,
+                        color: deadline.difference(DateTime.now()).inMinutes < 5
+                            ? AppColors.warning
+                            : AppColors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _formatCountdown(deadline),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: deadline.difference(DateTime.now()).inMinutes < 5
+                              ? AppColors.warning
+                              : AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           InkWell(

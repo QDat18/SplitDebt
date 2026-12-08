@@ -33,5 +33,12 @@ public interface GroupService {
 
     void removeMember(Long groupId, Long memberUserId, Long currentUserId);
 
+    GroupMemberResponseDto updateMemberRole(
+            Long groupId,
+            Long targetUserId,
+            com.splitdebt.api.entity.enums.GroupRole newRole,
+            Long currentUserId
+    );
+
     GroupResponseDto joinGroupByInviteCode(String inviteCode, Long currentUserId);
 }

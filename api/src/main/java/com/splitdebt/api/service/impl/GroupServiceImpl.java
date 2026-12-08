@@ -15,6 +15,7 @@ import com.splitdebt.api.entity.User;
 import com.splitdebt.api.exception.GroupNotFoundException;
 import com.splitdebt.api.exception.GroupPermissionException;
 import com.splitdebt.api.exception.MemberAlreadyExistsException;
+import com.splitdebt.api.exception.OutstandingBalanceException;
 import com.splitdebt.api.exception.UserNotFoundException;
 import com.splitdebt.api.repository.GroupMemberRepository;
 import com.splitdebt.api.repository.GroupRepository;
@@ -26,7 +27,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 
 import java.util.stream.Collectors;
 
@@ -287,6 +290,12 @@ public class GroupServiceImpl implements GroupService {
         GroupMember currentMember = groupMemberRepository.findByGroupIdAndUserId(groupId, currentUserId)
                 .orElseThrow(() -> new GroupPermissionException("You are not a member of this group"));
 
+        requireZeroGroupBalance(
+                group,
+                currentUserId,
+                "Bạn cần thanh toán hết công nợ trong nhóm trước khi rời nhóm."
+        );
+
         if (currentMember.getRole() == GroupRole.OWNER) {
             int ownerCount = groupMemberRepository.countByGroupIdAndRole(groupId, GroupRole.OWNER);
             int totalMembers = groupMemberRepository.countByGroupId(groupId);
@@ -313,6 +322,8 @@ public class GroupServiceImpl implements GroupService {
         }
 
         groupAccessService.requireAdmin(groupId, currentUserId);
+        Group group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new GroupNotFoundException("Group not found with ID: " + groupId));
         GroupMember callerMember = groupMemberRepository.findByGroupIdAndUserId(groupId, currentUserId)
                 .orElseThrow(() -> new GroupPermissionException("You are not a member of this group"));
 
@@ -323,7 +334,77 @@ public class GroupServiceImpl implements GroupService {
             throw new GroupPermissionException("ADMIN cannot remove an OWNER");
         }
 
+        requireZeroGroupBalance(
+                group,
+                memberUserId,
+                "Thành viên này còn công nợ chưa thanh toán trong nhóm."
+        );
+
         groupMemberRepository.delete(targetMember);
+    }
+
+    @Override
+    @Transactional
+    public GroupMemberResponseDto updateMemberRole(
+            Long groupId,
+            Long targetUserId,
+            GroupRole newRole,
+            Long currentUserId
+    ) {
+        if (newRole == null) {
+            throw new IllegalArgumentException("Vai trò mới không được để trống");
+        }
+        Group group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new GroupNotFoundException("Group not found with ID: " + groupId));
+        GroupMember caller = groupMemberRepository.findByGroupIdAndUserId(groupId, currentUserId)
+                .orElseThrow(() -> new GroupPermissionException("You are not a member of this group"));
+        if (caller.getRole() != GroupRole.OWNER) {
+            throw new GroupPermissionException("Chỉ Chủ nhóm mới có quyền thay đổi vai trò thành viên");
+        }
+
+        GroupMember target = groupMemberRepository.findByGroupIdAndUserId(groupId, targetUserId)
+                .orElseThrow(() -> new UserNotFoundException("Target user is not a member of this group"));
+        if (target.getUser() != null && Boolean.TRUE.equals(target.getUser().getGuest())) {
+            throw new IllegalArgumentException("Không thể cấp quyền quản trị cho thành viên Khách");
+        }
+
+        if (newRole == GroupRole.OWNER) {
+            if (!Objects.equals(targetUserId, currentUserId)) {
+                caller.setRole(GroupRole.ADMIN);
+                target.setRole(GroupRole.OWNER);
+                group.setOwner(target.getUser());
+                groupMemberRepository.save(caller);
+                groupMemberRepository.save(target);
+                groupRepository.save(group);
+            }
+        } else {
+            if (Objects.equals(targetUserId, currentUserId)) {
+                throw new GroupPermissionException("Chủ nhóm không thể tự hạ quyền; hãy chuyển quyền Chủ nhóm cho thành viên khác trước.");
+            }
+            target.setRole(newRole);
+            groupMemberRepository.save(target);
+        }
+
+        return mapToMemberResponseDto(target);
+    }
+
+    private void requireZeroGroupBalance(Group group, Long userId, String message) {
+        var snapshot = debtCalculationService.calculate(group.getId());
+        BigDecimal balance = snapshot.netBalances().stream()
+                .filter(nb -> Objects.equals(nb.userId(), userId))
+                .map(com.splitdebt.api.dto.settlement.NetBalanceDto::netBalance)
+                .findFirst()
+                .orElse(BigDecimal.ZERO);
+        if (balance.abs().compareTo(new BigDecimal("0.01")) >= 0) {
+            throw new OutstandingBalanceException(
+                    message,
+                    List.of(new OutstandingBalanceException.GroupBalance(
+                            group.getId(),
+                            group.getName(),
+                            balance
+                    ))
+            );
+        }
     }
 
     private User requireUser(Long userId) {
