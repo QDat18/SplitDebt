@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -74,6 +75,8 @@ public class NicheFeaturesControllerTest {
 
     @Autowired
     private ExpenseRepository expenses;
+
+    @Autowired private com.splitdebt.api.repository.BotPendingActionRepository botPendingActions;
 
     @Autowired
     private RecurringExpenseScheduler recurringExpenseScheduler;
@@ -467,6 +470,18 @@ public class NicheFeaturesControllerTest {
                                 "clientMessageId", UUID.randomUUID().toString()
                         ))))
                 .andExpect(status().isCreated());
+
+        // Lệnh ghi tiền giờ chỉ tạo thẻ chờ xác nhận, chưa ghi dữ liệu
+        assertTrue(expenses.findByGroupId(group.getId()).isEmpty());
+        var pendingActions = botPendingActions.findAll().stream()
+                .filter(a -> a.getGroup().getId().equals(group.getId()))
+                .toList();
+        assertEquals(3, pendingActions.size());
+        for (var action : pendingActions) {
+            mockMvc.perform(post("/api/groups/" + group.getId() + "/bot/actions/" + action.getId() + "/confirm")
+                            .header("Authorization", token))
+                    .andExpect(status().isOk());
+        }
 
         List<com.splitdebt.api.entity.Expense> groupExpenses = expenses.findByGroupId(group.getId());
         assertTrue(groupExpenses.stream().anyMatch(e ->

@@ -55,6 +55,10 @@ public class AuthService {
     public AuthResponse register(RegisterRequest request) {
         validateRegistration(request);
         String email = normalizeEmail(request.getEmail());
+        if (com.splitdebt.api.service.bot.BotMessenger.BOT_EMAIL.equalsIgnoreCase(email)) {
+            // Email dành riêng cho SplitDebt Bot, không cho người dùng đăng ký để mạo danh bot.
+            throw new IllegalArgumentException("Email này không dùng để đăng ký được");
+        }
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("Email is already in use");
         }

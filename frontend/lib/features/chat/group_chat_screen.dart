@@ -9,6 +9,7 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../groups/models/group_model.dart';
 import 'active_chat.dart';
+import 'bot_action_repository.dart';
 import 'chat_logic.dart';
 import 'chat_models.dart';
 import 'chat_notifier.dart';
@@ -41,6 +42,10 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
   DateTime? _lastActivity;
   bool _lastPollFailed = false;
   bool _isAppInBackground = false;
+  int _currentUserId = 0;
+
+  /// Id các hành động đang gửi request, để khoá nút tránh bấm 2 lần.
+  final Set<int> _busyActions = {};
 
   DateTime _now() => (widget.nowProvider ?? DateTime.now)();
 
@@ -214,13 +219,15 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     final chatState = ref.watch(chatNotifierProvider(_groupId));
     final currentUserIdAsync = ref.watch(chatCurrentUserIdProvider);
     final currentUserId = currentUserIdAsync.valueOrNull ?? 0;
+    _currentUserId = currentUserId;
 
     // Trigger mark read if new server messages arrived
     if (chatState.newestServerId != null) {
       _scheduleMarkRead(chatState.newestServerId!);
     }
 
-    final rows = buildChatRows(chatState.messages, DateTime.now(), currentUserId);
+    final rows =
+        buildChatRows(chatState.messages, DateTime.now(), currentUserId);
     final displayRows = rows.reversed.toList();
 
     return Scaffold(
@@ -392,7 +399,8 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     final timeStr =
         '${localCreatedAt.hour.toString().padLeft(2, '0')}:${localCreatedAt.minute.toString().padLeft(2, '0')}';
     final isBot = !isMine &&
-        (message.senderName.contains('Bot') ||
+        (message.type == 'BOT_CARD' ||
+            message.senderName.contains('Bot') ||
             message.content.startsWith('🤖 [SplitDebt'));
 
     final bubbleColumn = Padding(
@@ -668,13 +676,258 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     );
   }
 
+  /// Màu và nhãn của thẻ theo loại do backend gửi (payload.kind).
+  ({Color accent, Color headerBg, IconData icon, String title}) _botKindMeta(
+    BotCardData card,
+  ) {
+    switch (card.kind) {
+      case 'CONFIRM':
+        return (
+          accent: const Color(0xFFD97706),
+          headerBg: const Color(0xFFFFFBEB),
+          icon: Icons.help_outline_rounded,
+          title: 'Cần xác nhận',
+        );
+      case 'RESULT':
+        return (
+          accent: const Color(0xFF059669),
+          headerBg: const Color(0xFFECFDF5),
+          icon: Icons.check_circle_rounded,
+          title: 'Đã thực hiện',
+        );
+      case 'ERROR':
+        return (
+          accent: const Color(0xFFE11D48),
+          headerBg: const Color(0xFFFFF1F2),
+          icon: Icons.error_outline_rounded,
+          title: 'Cần kiểm tra lại',
+        );
+      case 'CHOICE':
+        return (
+          accent: const Color(0xFF0284C7),
+          headerBg: const Color(0xFFF0F9FF),
+          icon: Icons.people_alt_rounded,
+          title: 'Chọn đúng người',
+        );
+      case 'HELP':
+        return (
+          accent: const Color(0xFF4F46E5),
+          headerBg: const Color(0xFFEEF2FF),
+          icon: Icons.auto_awesome_rounded,
+          title: 'Hướng dẫn lệnh Bot',
+        );
+      default:
+        return (
+          accent: const Color(0xFF4F46E5),
+          headerBg: const Color(0xFFEEF2FF),
+          icon: Icons.auto_fix_high_rounded,
+          title: 'SplitDebt Bot',
+        );
+    }
+  }
+
+  /// Thẻ xác nhận đã được xử lý thì đổi tiêu đề/màu theo trạng thái,
+  /// để không còn hiện "Cần xác nhận" sau khi đã bấm.
+  ({Color accent, Color headerBg, IconData icon, String title})?
+      _botResolvedMeta(BotCardData card, BotAction? action) {
+    if (card.kind != 'CONFIRM' || action == null) return null;
+    switch (action.effectiveStatus(_now())) {
+      case 'CONFIRMED':
+        return (
+          accent: const Color(0xFF059669),
+          headerBg: const Color(0xFFECFDF5),
+          icon: Icons.check_circle_rounded,
+          title: 'Đã xác nhận',
+        );
+      case 'FAILED':
+        return (
+          accent: const Color(0xFFE11D48),
+          headerBg: const Color(0xFFFFF1F2),
+          icon: Icons.error_outline_rounded,
+          title: 'Không thực hiện được',
+        );
+      case 'CANCELLED':
+      case 'EXPIRED':
+      case 'UNDONE':
+        return (
+          accent: AppColors.n600,
+          headerBg: const Color(0xFFF4F4F5),
+          icon: Icons.block_rounded,
+          title: action.effectiveStatus(_now()) == 'UNDONE'
+              ? 'Đã hoàn tác'
+              : action.effectiveStatus(_now()) == 'CANCELLED'
+                  ? 'Đã hủy'
+                  : 'Đã hết hạn',
+        );
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _runBotAction(
+    ChatMessage message,
+    int actionId,
+    BotActionVerb verb,
+  ) async {
+    if (_busyActions.contains(actionId) || message.id == null) return;
+    _markActivity();
+    setState(() => _busyActions.add(actionId));
+    try {
+      final action = await ref
+          .read(botActionRepositoryProvider)
+          .run(_groupId, actionId, verb);
+      if (!mounted) return;
+      ref
+          .read(chatNotifierProvider(_groupId).notifier)
+          .applyBotAction(message.id!, action);
+      // Bot gửi thêm thẻ kết quả → lấy về ngay
+      unawaited(
+          ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer());
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(botActionErrorMessage(e))),
+      );
+      unawaited(
+          ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer());
+    } finally {
+      if (mounted) setState(() => _busyActions.remove(actionId));
+    }
+  }
+
+  /// Hàng nút / trạng thái ở cuối thẻ bot.
+  Widget? _buildBotCardActions(
+    ChatMessage message,
+    BotCardData card,
+    Color accent,
+  ) {
+    final now = _now();
+    if (card.kind == 'CHOICE' && card.options.isNotEmpty) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final o in card.options)
+            OutlinedButton(
+              key: ValueKey('bot-option-${o.label}'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: accent.withValues(alpha: 0.5)),
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => _sendBotCommand(o.command),
+              child: Text(o.label),
+            ),
+        ],
+      );
+    }
+
+    final action = message.botAction;
+    if (action == null) return null;
+    final busy = _busyActions.contains(action.id);
+
+    if (action.isPendingFor(_currentUserId, now)) {
+      return Row(
+        children: [
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('bot-confirm'),
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: busy
+                  ? null
+                  : () =>
+                      _runBotAction(message, action.id, BotActionVerb.confirm),
+              child: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Xác nhận'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('bot-cancel'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.n600,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: busy
+                  ? null
+                  : () =>
+                      _runBotAction(message, action.id, BotActionVerb.cancel),
+              child: const Text('Hủy'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (action.canUndoFor(_currentUserId, now)) {
+      // Tiêu đề thẻ đã ghi "Đã xác nhận", ở đây chỉ cần nút Hoàn tác.
+      return Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          key: const ValueKey('bot-undo'),
+          onPressed: busy
+              ? null
+              : () => _runBotAction(message, action.id, BotActionVerb.undo),
+          icon: const Icon(Icons.undo_rounded, size: 16),
+          label: const Text('Hoàn tác'),
+        ),
+      );
+    }
+
+    // Các trạng thái đã xử lý xong đã hiện ở tiêu đề thẻ (_botResolvedMeta).
+    if (action.effectiveStatus(now) != 'PENDING') {
+      final err = action.errorMessage;
+      if (action.effectiveStatus(now) == 'FAILED' &&
+          err != null &&
+          err.isNotEmpty) {
+        return Text(
+          err,
+          style: const TextStyle(fontSize: 12.5, color: Color(0xFFE11D48)),
+        );
+      }
+      return null;
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: _botStatusChip(
+          'Đang chờ người gõ lệnh xác nhận', const Color(0xFFD97706)),
+    );
+  }
+
+  Widget _botStatusChip(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
   List<String> _cleanBotLines(String rawContent) {
     final lines = rawContent.split('\n');
     if (lines.isEmpty) return const [];
     final first = lines.first.trim();
-    final startIdx = (first.startsWith('🤖') || first.startsWith('[SplitDebt'))
-        ? 1
-        : 0;
+    final startIdx =
+        (first.startsWith('🤖') || first.startsWith('[SplitDebt')) ? 1 : 0;
     final trimmed = lines.sublist(startIdx);
     while (trimmed.isNotEmpty && trimmed.first.trim().isEmpty) {
       trimmed.removeAt(0);
@@ -692,9 +945,8 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     }
 
     final isBullet = trimmed.startsWith('•') || trimmed.startsWith('- ');
-    final textBody = isBullet
-        ? trimmed.replaceFirst(RegExp(r'^[•\-]\s*'), '')
-        : trimmed;
+    final textBody =
+        isBullet ? trimmed.replaceFirst(RegExp(r'^[•\-]\s*'), '') : trimmed;
 
     Widget contentWidget;
     final colonIdx = textBody.indexOf(':');
@@ -799,8 +1051,16 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     ChatMessage message,
     String timeStr,
   ) {
-    final meta = _botCardMeta(message.content);
-    final bodyLines = _cleanBotLines(message.content);
+    final card = message.botCard;
+    final meta = card != null
+        ? _botResolvedMeta(card, message.botAction) ?? _botKindMeta(card)
+        : _botCardMeta(message.content);
+    // Thẻ mới: dòng đầu là tiêu đề của thẻ; tin bot kiểu cũ: tách từ nội dung chữ.
+    final bodyLines = card != null
+        ? <String>[card.title, ...card.lines]
+        : _cleanBotLines(message.content);
+    final actions =
+        card != null ? _buildBotCardActions(message, card, meta.accent) : null;
 
     return Container(
       constraints: BoxConstraints(
@@ -875,7 +1135,12 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                     ),
                   )
                 else
-                  for (final line in bodyLines) _buildBotLine(line, meta.accent),
+                  for (final line in bodyLines)
+                    _buildBotLine(line, meta.accent),
+                if (actions != null) ...[
+                  const SizedBox(height: 8),
+                  actions,
+                ],
                 const SizedBox(height: 4),
                 Align(
                   alignment: Alignment.centerRight,
@@ -973,7 +1238,8 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                           Icon(
                             icon,
                             size: 14,
-                            color: isPrimary ? AppColors.primary : AppColors.n600,
+                            color:
+                                isPrimary ? AppColors.primary : AppColors.n600,
                           ),
                           const SizedBox(width: 5),
                           Text(
@@ -981,8 +1247,9 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color:
-                                  isPrimary ? AppColors.primary : AppColors.n800,
+                              color: isPrimary
+                                  ? AppColors.primary
+                                  : AppColors.n800,
                             ),
                           ),
                         ],

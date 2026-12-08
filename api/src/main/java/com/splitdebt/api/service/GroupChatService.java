@@ -40,6 +40,13 @@ public class GroupChatService {
     @Autowired(required = false)
     private GroupChatBotService groupChatBotService;
 
+    /** Để gắn trạng thái nút (Xác nhận/Hủy/Hoàn tác) vào thẻ bot. Không bắt buộc trong unit test. */
+    @Autowired(required = false)
+    private com.splitdebt.api.service.bot.BotActionService botActionService;
+
+    @Autowired(required = false)
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
     public record SendResult(MessageDto message, boolean created) {}
 
     @Transactional
@@ -135,7 +142,7 @@ public class GroupChatService {
             List<GroupMessage> list = groupMessageRepository.findByGroupIdAndIdGreaterThanOrderByIdAsc(
                     groupId, after, PageRequest.of(0, 100)
             );
-            List<MessageDto> dtos = list.stream().map(this::toDto).toList();
+            List<MessageDto> dtos = toDtos(list);
             return new MessagePageDto(dtos, false);
         }
 
@@ -148,7 +155,7 @@ public class GroupChatService {
                 list = new ArrayList<>(list.subList(0, effectiveLimit));
             }
             Collections.reverse(list);
-            List<MessageDto> dtos = list.stream().map(this::toDto).toList();
+            List<MessageDto> dtos = toDtos(list);
             return new MessagePageDto(dtos, hasMore);
         }
 
@@ -161,19 +168,43 @@ public class GroupChatService {
             list = new ArrayList<>(list.subList(0, effectiveLimit));
         }
         Collections.reverse(list);
-        List<MessageDto> dtos = list.stream().map(this::toDto).toList();
+        List<MessageDto> dtos = toDtos(list);
         return new MessagePageDto(dtos, hasMore);
     }
 
     private MessageDto toDto(GroupMessage message) {
-        return new MessageDto(
-                message.getId(),
-                message.getGroup() != null ? message.getGroup().getId() : null,
-                message.getSender() != null ? message.getSender().getId() : null,
-                message.getSender() != null ? message.getSender().getFullName() : null,
-                message.getContent(),
-                message.getCreatedAt(),
-                message.getClientMessageId()
-        );
+        return toDtos(List.of(message)).get(0);
+    }
+
+    private List<MessageDto> toDtos(List<GroupMessage> messages) {
+        List<Long> cardIds = messages.stream()
+                .filter(m -> m.getType() == com.splitdebt.api.entity.enums.MessageType.BOT_CARD)
+                .map(GroupMessage::getId)
+                .toList();
+        java.util.Map<Long, com.splitdebt.api.dto.chat.BotActionDto> actions =
+                (botActionService != null && !cardIds.isEmpty())
+                        ? botActionService.findForMessages(cardIds)
+                        : java.util.Map.of();
+        return messages.stream().map(m -> new MessageDto(
+                m.getId(),
+                m.getGroup() != null ? m.getGroup().getId() : null,
+                m.getSender() != null ? m.getSender().getId() : null,
+                m.getSender() != null ? m.getSender().getFullName() : null,
+                m.getContent(),
+                m.getCreatedAt(),
+                m.getClientMessageId(),
+                m.getType() != null ? m.getType().name() : "TEXT",
+                parsePayload(m.getPayload()),
+                actions.get(m.getId())
+        )).toList();
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode parsePayload(String json) {
+        if (json == null || json.isBlank() || objectMapper == null) return null;
+        try {
+            return objectMapper.readTree(json);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 }

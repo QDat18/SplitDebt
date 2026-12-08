@@ -213,6 +213,15 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
   }
 
+  /// Cập nhật trạng thái nút của một thẻ bot sau khi bấm Xác nhận / Hủy / Hoàn tác.
+  void applyBotAction(int messageId, BotAction action) {
+    state = state.copyWith(
+      messages: state.messages
+          .map((m) => m.id == messageId ? m.copyWith(botAction: action) : m)
+          .toList(),
+    );
+  }
+
   Future<void> retry(String clientMessageId) async {
     ChatMessage? target;
     for (final m in state.messages) {

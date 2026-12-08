@@ -1,0 +1,58 @@
+package com.splitdebt.api.service.bot;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Nội dung một thẻ bot. Được lưu vào GroupMessage.payload dưới dạng JSON
+ * và đồng thời được chuyển thành chữ (content) để app cũ vẫn đọc được.
+ *
+ * @param kind    INFO (thông tin), CONFIRM (chờ xác nhận), RESULT (đã làm xong), ERROR (lỗi), HELP (hướng dẫn)
+ * @param title   tiêu đề thẻ
+ * @param lines   các dòng nội dung
+ * @param actionId id của BotPendingAction nếu thẻ có nút bấm
+ * @param options các lựa chọn nhanh (vd khi tag tên trùng: mỗi option là một lệnh gửi lại)
+ */
+public record BotCard(String kind, String title, List<String> lines, Long actionId, List<Option> options) {
+
+    public static final String PREFIX = "🤖 [SplitDebt Bot] ";
+
+    public record Option(String label, String command) {}
+
+    public static BotCard info(String title, List<String> lines) {
+        return new BotCard("INFO", title, lines, null, List.of());
+    }
+
+    public static BotCard result(String title, List<String> lines) {
+        return new BotCard("RESULT", title, lines, null, List.of());
+    }
+
+    public static BotCard error(String title, List<String> lines) {
+        return new BotCard("ERROR", title, lines, null, List.of());
+    }
+
+    public static BotCard help(String title, List<String> lines) {
+        return new BotCard("HELP", title, lines, null, List.of());
+    }
+
+    public static BotCard choice(String title, List<String> lines, List<Option> options) {
+        return new BotCard("CHOICE", title, lines, null, options);
+    }
+
+    public BotCard withAction(Long id) {
+        return new BotCard("CONFIRM", title, lines, id, options);
+    }
+
+    /** Chữ hiển thị dự phòng, giữ đúng định dạng cũ "🤖 [SplitDebt Bot] ..." để app cũ vẫn nhận ra. */
+    public String toText() {
+        List<String> all = new ArrayList<>();
+        all.add(PREFIX + title);
+        for (String line : lines) {
+            all.add(line);
+        }
+        for (Option o : options) {
+            all.add("• " + o.label() + ": " + o.command());
+        }
+        return String.join("\n", all);
+    }
+}
