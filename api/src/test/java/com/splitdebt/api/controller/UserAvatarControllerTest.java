@@ -4,6 +4,7 @@ import com.splitdebt.api.dto.UserDto;
 import com.splitdebt.api.entity.User;
 import com.splitdebt.api.repository.UserRepository;
 import com.splitdebt.api.service.SupabaseStorageService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +48,16 @@ class UserAvatarControllerTest {
     @BeforeEach
     void setUp() {
         SecurityContextHolder.setContext(securityContext);
+    }
+
+    /**
+     * Bắt buộc dọn SecurityContext sau mỗi test. Nếu không, context giả (Mockito mock) còn nằm
+     * trong ThreadLocal của luồng chạy test và làm request MockMvc đầu tiên của lớp test chạy sau
+     * bị từ chối 403 "Access Denied" (đã gặp ở GroupBoardControllerTest khi chạy cả bộ test).
+     */
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
