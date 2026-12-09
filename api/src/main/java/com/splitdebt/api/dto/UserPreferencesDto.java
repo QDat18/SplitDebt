@@ -14,4 +14,5 @@ public class UserPreferencesDto {
     private Boolean notifyOnDebtReminder;
     private Boolean notifyOnSettlement;
     private Boolean notifyOnGroupMessage;
+    private Boolean notifyOnGroupAlerts;
 }

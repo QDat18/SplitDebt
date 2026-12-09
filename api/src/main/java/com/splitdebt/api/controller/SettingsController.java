@@ -42,6 +42,7 @@ public class SettingsController {
         dto.setNotifyOnDebtReminder(setting.getNotifyOnDebtReminder());
         dto.setNotifyOnSettlement(setting.getNotifyOnSettlement());
         dto.setNotifyOnGroupMessage(setting.getNotifyOnGroupMessage());
+        dto.setNotifyOnGroupAlerts(setting.getNotifyOnGroupAlerts());
         return ResponseEntity.ok(dto);
     }
 
@@ -55,6 +56,7 @@ public class SettingsController {
                 .notifyOnDebtReminder(dto.getNotifyOnDebtReminder())
                 .notifyOnSettlement(dto.getNotifyOnSettlement())
                 .notifyOnGroupMessage(dto.getNotifyOnGroupMessage())
+                .notifyOnGroupAlerts(dto.getNotifyOnGroupAlerts())
                 .build();
         UserSettingResponse updated = settingService.updateUserSetting(user.getId(), request);
 
@@ -65,6 +67,7 @@ public class SettingsController {
         resDto.setNotifyOnDebtReminder(updated.getNotifyOnDebtReminder());
         resDto.setNotifyOnSettlement(updated.getNotifyOnSettlement());
         resDto.setNotifyOnGroupMessage(updated.getNotifyOnGroupMessage());
+        resDto.setNotifyOnGroupAlerts(updated.getNotifyOnGroupAlerts());
         return ResponseEntity.ok(resDto);
     }
 

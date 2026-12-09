@@ -138,6 +138,32 @@ class _NotificationSettingsScreenState
                           }
                         },
                 ),
+                GroupedSwitchTile(
+                  key: const ValueKey('pref-group-alerts'),
+                  icon: Icons.notifications_active_outlined,
+                  title: context.tr('Cảnh báo của nhóm', 'Group alerts'),
+                  subtitle: context.tr(
+                    'Vượt ngân sách, chi bất thường, quỹ sắp cạn, tổng kết tuần',
+                    'Budget, unusual spending, low fund, weekly summary',
+                  ),
+                  value: prefs.notifyOnGroupAlerts,
+                  onChanged: isSaving
+                      ? null
+                      : (val) async {
+                          setState(() {});
+                          final success =
+                              await notifier.setNotifyOnGroupAlerts(val);
+                          if (mounted) setState(() {});
+                          if (success == false && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Không lưu được cài đặt. Vui lòng thử lại.'),
+                              ),
+                            );
+                          }
+                        },
+                ),
               ],
             ),
           ),

@@ -14,6 +14,7 @@ import '../../expenses/create_expense_screen.dart';
 import '../../expenses/expense_read_screen.dart';
 import '../../expenses/recurring_expense_screen.dart';
 import '../../settlements/group_settlement_screen.dart';
+import '../../alerts/alert_settings_screen.dart';
 import '../../chat/group_chat_screen.dart';
 import '../data/group_board_repository.dart';
 import '../models/group_board_model.dart';
@@ -436,6 +437,17 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               GroupInviteDialog.show(context, widget.group);
             },
             child: const Text('Mã QR & Link mời nhóm'),
+          ),
+          // Trợ lý cảnh báo: mọi thành viên xem được, chỉ OWNER/ADMIN sửa được.
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _open(GroupAlertSettingsScreen(
+                groupId: int.parse(widget.group.id),
+                groupName: widget.group.name,
+              ));
+            },
+            child: const Text('Cảnh báo nhóm'),
           ),
           if (widget.group.isAdminOrOwner)
             CupertinoActionSheetAction(

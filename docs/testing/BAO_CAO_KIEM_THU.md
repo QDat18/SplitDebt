@@ -15,6 +15,8 @@ cd api
 .\mvnw.cmd test
 # Chỉ chạy các bộ test trong báo cáo này:
 .\mvnw.cmd test -Dtest="RolePermissionMatrixTest,ApiInputAndErrorTest,ExpenseRollbackNoTxTest,SplitAndSettlementDatasetTest"
+# Chỉ chạy test Trợ lý cảnh báo tự động (mục 8):
+.\mvnw.cmd test -Dtest="GroupAlertServiceTest,GroupAlertApiTest"
 ```
 
 Kết quả từng lớp test nằm ở `api/target/surefire-reports/`.
@@ -32,8 +34,10 @@ flutter test
 
 | Phần | Số test | Đạt | Không đạt | Bỏ qua | Ghi chú |
 |---|---|---|---|---|---|
-| Backend (JUnit 5 + MockMvc) | 214 | 213 | 0 | 1 | Test bị bỏ qua là RP-14, một hạn chế đã biết (mục 6.4) |
-| Flutter (`flutter test`) | 305 | 302 | 0 | 3 | 3 test được đánh dấu bỏ qua sẵn trong mã nguồn |
+| Backend (JUnit 5 + MockMvc) | 262 | 261 | 0 | 1 | Test bị bỏ qua là RP-14, một hạn chế đã biết (mục 6.4). Đã gồm 25 test Trợ lý cảnh báo (mục 8) |
+| Flutter (`flutter test`) | 314 | 311 | 0 | 3 | 3 test được đánh dấu bỏ qua sẵn trong mã nguồn. Đã gồm 7 test giao diện cảnh báo (mục 8) |
+
+*Số liệu cập nhật lần chạy ngày 09/12/2026 trên nhánh `dev4-khiem` (sau khi thêm Trợ lý cảnh báo tự động). Lần đo trước: backend 214, Flutter 305; phần tăng thêm gồm test do các thành viên khác thêm vào `main` và test của mục 8.*
 
 Các bộ test mới thêm trong lần này:
 
@@ -183,3 +187,76 @@ Mỗi test kiểm tra mã HTTP, thông báo lỗi, và việc **không có dữ 
 - **Test backend chạy trên H2**, không phải PostgreSQL. Một số khác biệt (kiểu dữ liệu, khóa dòng) có thể chưa lộ ra.
 - **Chưa đo hiệu năng** (thời gian phản hồi, số người dùng đồng thời). Chưa kiểm thử khi server Render gói Free đang "ngủ" (request đầu tiên chậm khoảng 1 phút).
 - **Chưa kiểm thử trên iOS.**
+
+---
+
+## 8. Trợ lý cảnh báo tự động
+
+Tính năng mới: mỗi tối 20:00 (giờ Việt Nam) backend tự quét từng nhóm theo 6 luật và gửi thẻ cảnh báo vào chat nhóm hoặc thông báo riêng. Thiết kế chi tiết: `docs/ALERTS.md`.
+
+| Luật | Khi nào báo | Gửi cho ai |
+|---|---|---|
+| R1 Nợ quá hạn | Khoản thanh toán PENDING quá N ngày (mặc định 7) | Riêng người nợ |
+| R2 Chờ xác nhận | Khoản đã chuyển (PAID) quá N ngày chưa xác nhận (mặc định 3) | Riêng người nhận tiền |
+| R3 Ngân sách tháng | Chi trong tháng ≥ 80% (mức 1) và ≥ 100% (mức 2) hạn mức nhóm | Cả nhóm |
+| R4 Chi bất thường | Khoản chi > 3 lần trung bình 30 ngày, từ 500.000đ, cần ≥ 5 khoản lịch sử | Thẻ trong chat; push cho người trả và trưởng nhóm |
+| R5 Quỹ sắp cạn | Số dư quỹ < ngưỡng (mặc định 100.000đ) | Cả nhóm |
+| R6 Tổng kết tuần | Sau 20:00 Chủ nhật (hoặc bù vào thứ Hai), tuần có ít nhất 1 khoản chi | Cả nhóm |
+
+**Cách test được viết:** giờ hệ thống được thay bằng đồng hồ giả (bean `alertClock`), nên test thử được các mốc "8 ngày trước", "Chủ nhật 20:30"… mà không phải chờ. Hai lớp test **không** dùng `@Transactional`, vì service ghi cảnh báo trong transaction riêng để chống gửi trùng bằng ràng buộc UNIQUE; nếu bọc trong transaction của test, service sẽ không thấy dữ liệu test (cùng lý do với mục 6.2).
+
+### 8.1. Kết quả theo mã test (backend)
+
+File: `api/src/test/java/com/splitdebt/api/service/alert/GroupAlertServiceTest.java` (20 test) và `GroupAlertApiTest.java` (5 test).
+
+| Mã | Luật | Dữ liệu / thao tác | Mong đợi | Kết quả |
+|---|---|---|---|---|
+| AL-01 | R1 | Khoản PENDING, yêu cầu 8 ngày trước | 1 cảnh báo, push riêng người nợ, không đăng chat | Đạt |
+| AL-02 | R1 | Khoản PENDING, 6 ngày | Không có cảnh báo | Đạt |
+| AL-03 | R1 | Người nợ tắt "Nhắc thanh toán nợ" | Có ghi `group_alerts` và thông báo trong app, **không** push | Đạt |
+| AL-04 | R2 | Khoản PAID, `paidAt` 4 ngày, chưa xác nhận | 1 cảnh báo cho người nhận tiền | Đạt |
+| AL-05 | R3 | Ngân sách 3.000.000đ, đã chi 2.500.000đ | Cảnh báo mức 1 (83%) | Đạt |
+| AL-06 | R3 | Đã báo mức 1, chi lên 3.100.000đ | Thêm mức 2 (103%), không báo lại mức 1 | Đạt |
+| AL-07 | R3 | Nhóm không đặt ngân sách | Không có cảnh báo | Đạt |
+| AL-08 | R4 | 8 khoản 200.000đ trong 30 ngày, khoản mới 900.000đ | Có cảnh báo, gửi người trả + trưởng nhóm | Đạt |
+| AL-09 | R4 | Trung bình 200.000đ, khoản mới 550.000đ | Không cảnh báo (< 3 lần) | Đạt |
+| AL-10 | R4 | Nhóm mới có 2 khoản, khoản mới 900.000đ | Không cảnh báo (chưa đủ lịch sử) | Đạt |
+| AL-11 | R5 | Quỹ 80.000đ, ngưỡng 100.000đ | Có cảnh báo | Đạt |
+| AL-12 | R5 | Đã báo, hôm sau quỹ vẫn 80.000đ | Không báo lại (cùng khóa chống lặp) | Đạt |
+| AL-13 | R5 | Quỹ lên 300.000đ rồi tụt xuống 50.000đ | Báo lại (khóa mới) | Đạt |
+| AL-14 | R6 | Chủ nhật 20:30, tuần có 5 khoản 1.500.000đ, tuần trước 1.000.000đ | 1 thẻ "Tổng kết tuần 30/11 – 06/12", tổng 1.500.000đ, ↑ 50%, người trả nhiều nhất đúng; trước 20:00 không gửi; thứ Hai chạy bù đúng tuần | Đạt |
+| AL-15 | R6 | Tuần không có khoản chi | Không gửi | Đạt |
+| AL-16 | R6 | LLM tắt, hoặc bật nhưng lỗi | Vẫn có nhận xét bằng câu mẫu, không gắn nhãn AI | Đạt |
+| AL-20 | Tích hợp | Chạy toàn bộ luật 2 lần liên tiếp (không `@Transactional`) | Lần 1 gửi 2 cảnh báo của nhóm, lần 2 gửi 0 | Đạt |
+| AL-21 | API | `POST /api/internal/alerts/run` thiếu / sai / rỗng `X-Cron-Secret` | 401, không tạo lượt chạy; đúng secret → 200 | Đạt |
+| AL-22 | API | MEMBER gọi `PUT /alert-settings` | 403; ADMIN sửa được; MEMBER xem được với `canEdit=false`; người ngoài 403; giá trị sai → 400 | Đạt |
+| AL-22b | API | Lịch sử cảnh báo | Nhắc nợ riêng chỉ người nợ thấy, ADMIN không thấy | Đạt |
+| AL-22c | API | Chạy thử `POST /alerts/preview` | Tắt demo → 404; bật demo: MEMBER/ADMIN 403, OWNER 200 | Đạt |
+| AL-23 | Cấu hình | `alerts_enabled = false` | Không có cảnh báo nào | Đạt |
+| AL-24 | Quyền | Người đã rời nhóm (INACTIVE) | Không bị nhắc nợ, không nhận push cảnh báo chung | Đạt |
+| AL-25 | Tích hợp | Tạo khoản chi 1.200.000đ qua API (lịch sử 6 khoản 200.000đ) | Thẻ ALERT_DANGER có ngay trong chat, không chờ 20:00 | Đạt |
+| AL-26 | Lịch | Lần chạy thành công gần nhất cách 2 giờ / 30 giờ khi server khởi động | 2 giờ: không chạy bù; 30 giờ: chạy bù đúng 1 lần | Đạt |
+
+Ghi chú: bản kế hoạch đánh số AL-01 → AL-16 rồi AL-20 → AL-26, không có AL-17 → AL-19. AL-22b, AL-22c là test bổ sung.
+
+### 8.2. Kết quả test giao diện (Flutter)
+
+File: `frontend/test/alerts/alert_widgets_test.dart` (6 test) và 1 test thêm trong `frontend/test/notification_settings_screen_test.dart`.
+
+| Mã | Nội dung | Kết quả |
+|---|---|---|
+| AL-UI-01 | Thẻ ALERT_WARN hiện đúng tiêu đề, nội dung, biểu tượng; 3 mức có 3 màu; bấm nút trả về liên kết `app://group?groupId=7` | Đạt |
+| AL-UI-02 | MEMBER (`canEdit=false`) mở màn "Cảnh báo tự động": công tắc bị khóa, bấm không lưu, không mở hộp sửa ngưỡng | Đạt |
+| AL-UI-02b | OWNER/ADMIN tắt "Tổng kết tuần" → gọi lưu đúng 1 lần, các luật khác giữ nguyên | Đạt |
+| AL-UI-03 | Công tắc "Cảnh báo của nhóm" trong Cài đặt › Thông báo lưu `notifyOnGroupAlerts=false` | Đạt |
+| AL-UI-04 | Màn "Lịch sử cảnh báo" vẽ lại thẻ, hiện giờ, bấm nút mở đúng liên kết | Đạt |
+| AL-UI-05 | Push `GROUP_ALERT_*` chuyển thành đúng màn hình (thanh toán, khoản chi, quỹ, nhóm) | Đạt |
+| AL-UI-06 | Đọc đúng JSON cấu hình từ API, không gửi `canEdit` khi lưu | Đạt |
+
+Test cũ `notification_settings_screen_test.dart` được sửa 1 dòng: số công tắc từ 3 thành 4 vì có thêm "Cảnh báo của nhóm".
+
+### 8.3. Hạn chế
+
+- Chưa thử chạy thật trên Render gói Free với GitHub Actions (cần cấu hình 2 secret, xem `docs/ALERTS.md`). Logic chống lặp và chạy bù đã có test (AL-20, AL-26).
+- R4 theo sự kiện chạy đồng bộ ngay sau khi lưu khoản chi (ứng dụng chưa bật `@EnableAsync`), nên request tạo khoản chi chậm thêm vài truy vấn. Lỗi ở bước này được bắt lại, không làm hỏng việc tạo khoản chi.
+- Lời nhận xét bằng LLM của R6 mới được test ở nhánh "LLM lỗi / tắt"; chưa test với API thật.

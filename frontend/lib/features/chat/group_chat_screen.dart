@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_colors.dart';
+import '../alerts/alert_card.dart';
+import '../alerts/alert_links.dart';
+import '../alerts/alert_models.dart';
 import '../groups/models/group_model.dart';
 import 'active_chat.dart';
 import 'bot_action_repository.dart';
@@ -725,6 +728,9 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
   ({Color accent, Color headerBg, IconData icon, String title}) _botKindMeta(
     BotCardData card,
   ) {
+    // Thẻ của Trợ lý cảnh báo tự động: ALERT_INFO / ALERT_WARN / ALERT_DANGER
+    final alertMeta = alertKindMeta(card.kind);
+    if (alertMeta != null) return alertMeta;
     switch (card.kind) {
       case 'CONFIRM':
         return (
@@ -847,6 +853,20 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     Color accent,
   ) {
     final now = _now();
+    if (isAlertKind(card.kind) && card.options.isNotEmpty) {
+      // Nút trên thẻ cảnh báo mở màn hình trong app (app://...), không gửi lệnh bot.
+      return AlertCardButtons(
+        card: card,
+        accent: accent,
+        onOpen: (command) {
+          if (isAppLink(command)) {
+            openAppLink(Navigator.of(context), command);
+          } else {
+            _sendBotCommand(command);
+          }
+        },
+      );
+    }
     if (card.kind == 'CHOICE' && card.options.isNotEmpty) {
       return Wrap(
         spacing: 6,

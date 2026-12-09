@@ -47,7 +47,8 @@ void main() {
     expect(find.text('Tin nhắn nhóm'), findsOneWidget);
 
     final switchTiles = find.byType(GroupedSwitchTile);
-    expect(switchTiles, findsNWidgets(3));
+    // 3 công tắc cũ + "Cảnh báo của nhóm" (Trợ lý cảnh báo tự động)
+    expect(switchTiles, findsNWidgets(4));
 
     // Toggle group message switch (3rd switch)
     final groupSwitch = find.descendant(
@@ -60,5 +61,32 @@ void main() {
 
     expect(fake.prefs.notifyOnGroupMessage, isFalse);
   });
-}
 
+  testWidgets('[AL-UI-03] toggles "Cảnh báo của nhóm" and saves notifyOnGroupAlerts',
+      (tester) async {
+    final fake = FakeRepo(const UserPreferences());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          userPreferencesRepositoryProvider.overrideWithValue(fake),
+        ],
+        child: const MaterialApp(
+          home: NotificationSettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cảnh báo của nhóm'), findsOneWidget);
+    final alertSwitch = find.descendant(
+      of: find.byKey(const ValueKey('pref-group-alerts')),
+      matching: find.byType(Switch),
+    );
+    await tester.tap(alertSwitch);
+    await tester.pumpAndSettle();
+
+    expect(fake.prefs.notifyOnGroupAlerts, isFalse);
+    expect(fake.prefs.notifyOnGroupMessage, isTrue);
+  });
+}

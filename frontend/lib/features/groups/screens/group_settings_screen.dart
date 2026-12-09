@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/grouped_list.dart';
+import '../../alerts/alert_history_screen.dart';
+import '../../alerts/alert_settings_screen.dart';
 import '../models/group_model.dart';
 import '../providers/group_provider.dart';
 
@@ -282,6 +284,34 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
                         : widget.group.description!.trim(),
                   ),
                 ],
+              ],
+            ),
+            const SizedBox(height: AppDimensions.s32),
+            GroupedSection(
+              header: 'Trợ lý cảnh báo',
+              children: [
+                GroupedTile(
+                  key: const ValueKey('open-alert-settings'),
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Cảnh báo tự động',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => GroupAlertSettingsScreen(
+                      groupId: int.parse(widget.group.id),
+                      groupName: widget.group.name,
+                    ),
+                  )),
+                ),
+                GroupedTile(
+                  key: const ValueKey('open-alert-history'),
+                  icon: Icons.history_rounded,
+                  title: 'Lịch sử cảnh báo',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => GroupAlertHistoryScreen(
+                      groupId: int.parse(widget.group.id),
+                      groupName: widget.group.name,
+                    ),
+                  )),
+                ),
               ],
             ),
             if (isAdminOrOwner) ...[

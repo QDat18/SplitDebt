@@ -35,6 +35,8 @@ public class UserSettingResponse {
 
     private Boolean notifyOnGroupMessage;
 
+    private Boolean notifyOnGroupAlerts;
+
     private Boolean biometricsEnabled;
 
     private LocalDateTime createdAt;

@@ -18,8 +18,10 @@ import com.splitdebt.api.service.ExpenseService;
 import com.splitdebt.api.service.GroupAccessService;
 import com.splitdebt.api.service.NotificationService;
 import com.splitdebt.api.service.SettingService;
+import com.splitdebt.api.service.alert.ExpenseCreatedEvent;
 import com.splitdebt.api.util.MoneySplitCalculator;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +48,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final GroupMemberRepository groupMemberRepository;
     private final GroupMessageRepository groupMessageRepository;
     private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -82,6 +85,8 @@ public class ExpenseServiceImpl implements ExpenseService {
         List<ExpenseItem> savedItems = processItems(expense, request);
         List<ExpenseParticipant> savedParticipants = initializeParticipantApprovals(expense, currentUserId);
         expense = expenseRepository.save(expense);
+        // Trợ lý cảnh báo (R4): kiểm tra chi bất thường sau khi transaction commit.
+        eventPublisher.publishEvent(new ExpenseCreatedEvent(expense.getId(), group.getId()));
 
         return mapToExpenseResponse(expense, savedParticipants, savedItems);
     }

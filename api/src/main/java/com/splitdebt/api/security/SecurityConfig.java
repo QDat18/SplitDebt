@@ -64,6 +64,8 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/auth/**",
                     "/api/health",
+                    // Trợ lý cảnh báo: GitHub Actions cron gọi bằng X-Cron-Secret, controller tự kiểm tra.
+                    "/api/internal/**",
                     "/public/**",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",

@@ -59,6 +59,7 @@ public class DataExportDto {
         private Boolean notifyOnDebtReminder;
         private Boolean notifyOnSettlement;
         private Boolean notifyOnGroupMessage;
+        private Boolean notifyOnGroupAlerts;
         private Boolean biometricsEnabled;
     }
 

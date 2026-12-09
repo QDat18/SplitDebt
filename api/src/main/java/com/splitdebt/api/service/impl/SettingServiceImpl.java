@@ -128,6 +128,10 @@ public class SettingServiceImpl implements SettingService {
             setting.setNotifyOnGroupMessage(request.getNotifyOnGroupMessage());
         }
 
+        if (request.getNotifyOnGroupAlerts() != null) {
+            setting.setNotifyOnGroupAlerts(request.getNotifyOnGroupAlerts());
+        }
+
         if (request.getBiometricsEnabled() != null) {
             setting.setBiometricsEnabled(request.getBiometricsEnabled());
         }
@@ -174,6 +178,7 @@ public class SettingServiceImpl implements SettingService {
                 .notifyOnDebtReminder(true)
                 .notifyOnSettlement(true)
                 .notifyOnGroupMessage(true)
+                .notifyOnGroupAlerts(true)
                 .biometricsEnabled(false)
                 .build();
 
@@ -208,6 +213,7 @@ public class SettingServiceImpl implements SettingService {
                 .notifyOnDebtReminder(s.getNotifyOnDebtReminder())
                 .notifyOnSettlement(s.getNotifyOnSettlement())
                 .notifyOnGroupMessage(s.getNotifyOnGroupMessage())
+                .notifyOnGroupAlerts(s.getNotifyOnGroupAlerts())
                 .biometricsEnabled(s.getBiometricsEnabled())
                 .createdAt(s.getCreatedAt())
                 .updatedAt(s.getUpdatedAt())

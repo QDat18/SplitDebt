@@ -54,6 +54,11 @@ public class UserSetting extends BaseEntity {
     @Builder.Default
     private Boolean notifyOnGroupMessage = true;
 
+    /** Trợ lý cảnh báo tự động: nhận push cảnh báo nhóm (ngân sách, chi bất thường, quỹ thấp, tổng kết tuần). */
+    @Column(name = "notify_on_group_alerts", nullable = false, columnDefinition = "boolean default true")
+    @Builder.Default
+    private Boolean notifyOnGroupAlerts = true;
+
     @Column(name = "biometrics_enabled", nullable = false)
     @Builder.Default
     private Boolean biometricsEnabled = false;

@@ -83,6 +83,14 @@ app:
     timeout-ms: ${LLM_TIMEOUT_MS:5000}
     max-calls-per-group-per-day: ${LLM_MAX_CALLS_PER_GROUP_PER_DAY:50}
     max-tokens: ${LLM_MAX_TOKENS:1024}
+  # Trợ lý cảnh báo tự động (docs/ALERTS.md)
+  alerts:
+    enabled: ${ALERTS_ENABLED:true}
+    cron-secret: ${ALERTS_CRON_SECRET:}
+    demo-enabled: ${ALERTS_DEMO_ENABLED:false}
+    zone: ${ALERTS_ZONE:Asia/Ho_Chi_Minh}
+    daily-cron: ${ALERTS_DAILY_CRON:0 0 20 * * *}
+    catch-up-on-startup: ${ALERTS_CATCH_UP_ON_STARTUP:true}
 
 springdoc:
   api-docs:

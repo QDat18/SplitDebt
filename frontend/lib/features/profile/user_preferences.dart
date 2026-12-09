@@ -8,21 +8,27 @@ class UserPreferences {
   final bool notifyOnSettlement;
   final bool notifyOnGroupMessage;
 
+  /// Trợ lý cảnh báo tự động: ngân sách, chi bất thường, quỹ thấp, tổng kết tuần.
+  final bool notifyOnGroupAlerts;
+
   const UserPreferences({
     this.notifyOnDebtReminder = true,
     this.notifyOnSettlement = true,
     this.notifyOnGroupMessage = true,
+    this.notifyOnGroupAlerts = true,
   });
 
   UserPreferences copyWith({
     bool? notifyOnDebtReminder,
     bool? notifyOnSettlement,
     bool? notifyOnGroupMessage,
+    bool? notifyOnGroupAlerts,
   }) {
     return UserPreferences(
       notifyOnDebtReminder: notifyOnDebtReminder ?? this.notifyOnDebtReminder,
       notifyOnSettlement: notifyOnSettlement ?? this.notifyOnSettlement,
       notifyOnGroupMessage: notifyOnGroupMessage ?? this.notifyOnGroupMessage,
+      notifyOnGroupAlerts: notifyOnGroupAlerts ?? this.notifyOnGroupAlerts,
     );
   }
 
@@ -31,6 +37,7 @@ class UserPreferences {
       notifyOnDebtReminder: json['notifyOnDebtReminder'] as bool? ?? true,
       notifyOnSettlement: json['notifyOnSettlement'] as bool? ?? true,
       notifyOnGroupMessage: json['notifyOnGroupMessage'] as bool? ?? true,
+      notifyOnGroupAlerts: json['notifyOnGroupAlerts'] as bool? ?? true,
     );
   }
 
@@ -39,6 +46,7 @@ class UserPreferences {
       'notifyOnDebtReminder': notifyOnDebtReminder,
       'notifyOnSettlement': notifyOnSettlement,
       'notifyOnGroupMessage': notifyOnGroupMessage,
+      'notifyOnGroupAlerts': notifyOnGroupAlerts,
     };
   }
 }
@@ -142,6 +150,28 @@ class UserPreferencesNotifier
     _saving = true;
     final oldState = state;
     final updated = current.copyWith(notifyOnGroupMessage: v);
+    state = AsyncValue.data(updated);
+
+    try {
+      final saved = await repository.save(updated);
+      if (!mounted) return true;
+      state = AsyncValue.data(saved);
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      state = oldState;
+      return false;
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<bool?> setNotifyOnGroupAlerts(bool v) async {
+    final current = state.valueOrNull;
+    if (_saving || current == null) return null;
+    _saving = true;
+    final oldState = state;
+    final updated = current.copyWith(notifyOnGroupAlerts: v);
     state = AsyncValue.data(updated);
 
     try {

@@ -77,6 +77,11 @@ public class NotificationService {
                         return !Boolean.FALSE.equals(setting.getNotifyOnDebtReminder());
                     } else if ("SETTLEMENT_PAID".equals(type) || "SETTLEMENT_CONFIRMED".equals(type)) {
                         return !Boolean.FALSE.equals(setting.getNotifyOnSettlement());
+                    } else if ("GROUP_ALERT_OVERDUE_DEBT".equals(type) || "GROUP_ALERT_PENDING_CONFIRMATION".equals(type)) {
+                        // Trợ lý cảnh báo: nhắc nợ cá nhân đi theo công tắc "Nhắc nợ".
+                        return !Boolean.FALSE.equals(setting.getNotifyOnDebtReminder());
+                    } else if (type != null && type.startsWith("GROUP_ALERT_")) {
+                        return !Boolean.FALSE.equals(setting.getNotifyOnGroupAlerts());
                     }
                     return true;
                 })

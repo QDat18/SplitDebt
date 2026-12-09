@@ -1,0 +1,58 @@
+# Trợ lý cảnh báo tự động – lớp dự phòng cho Render Free (server ngủ khi không có request).
+# 12:55 UTC = 19:55 giờ Việt Nam: đánh thức server trước giờ cảnh báo 20:00 rồi gọi endpoint chạy luật.
+# Cần 2 GitHub secrets: RENDER_API_URL (vd https://splitdebt-api.onrender.com) và ALERTS_CRON_SECRET
+# (trùng biến môi trường ALERTS_CRON_SECRET trên Render). Chạy trùng không sao: backend chống lặp bằng dedup_key.
+name: Alerts cron
+
+on:
+  schedule:
+    - cron: "55 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts-cron
+  cancel-in-progress: false
+
+jobs:
+  run-alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check secrets
+        env:
+          API_URL: ${{ secrets.RENDER_API_URL }}
+          CRON_SECRET: ${{ secrets.ALERTS_CRON_SECRET }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Chưa cấu hình RENDER_API_URL hoặc ALERTS_CRON_SECRET, bỏ qua."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Wake up server
+        if: env.SKIP != '1'
+        env:
+          API_URL: ${{ secrets.RENDER_API_URL }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "${API_URL%/}/api/health" || true)
+            echo "Attempt $i: /api/health -> $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::Server không phản hồi /api/health"
+          exit 1
+
+      - name: Run alerts
+        if: env.SKIP != '1'
+        env:
+          API_URL: ${{ secrets.RENDER_API_URL }}
+          CRON_SECRET: ${{ secrets.ALERTS_CRON_SECRET }}
+        run: |
+          code=$(curl -s -o response.json -w "%{http_code}" --max-time 240 \
+            -X POST -H "X-Cron-Secret: ${CRON_SECRET}" "${API_URL%/}/api/internal/alerts/run")
+          echo "HTTP $code"
+          cat response.json || true
+          [ "$code" = "200" ]

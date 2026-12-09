@@ -29,5 +29,7 @@ public class UserSettingRequest {
 
     private Boolean notifyOnGroupMessage;
 
+    private Boolean notifyOnGroupAlerts;
+
     private Boolean biometricsEnabled;
 }

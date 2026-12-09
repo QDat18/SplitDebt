@@ -55,6 +55,7 @@ public class DataExportService {
                         .notifyOnDebtReminder(s.getNotifyOnDebtReminder())
                         .notifyOnSettlement(s.getNotifyOnSettlement())
                         .notifyOnGroupMessage(s.getNotifyOnGroupMessage())
+                        .notifyOnGroupAlerts(s.getNotifyOnGroupAlerts())
                         .biometricsEnabled(s.getBiometricsEnabled())
                         .build())
                 .orElse(null);

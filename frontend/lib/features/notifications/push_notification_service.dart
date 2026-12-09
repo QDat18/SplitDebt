@@ -8,6 +8,7 @@ import '../../core/app/app_keys.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/theme/app_colors.dart';
+import '../alerts/alert_links.dart';
 import '../chat/active_chat.dart';
 import '../chat/group_chat_screen.dart';
 import '../groups/models/group_model.dart';
@@ -164,6 +165,12 @@ class PushNotificationService {
     if (groupId == null) return;
 
     try {
+      // Trợ lý cảnh báo tự động: GROUP_ALERT_* mở đúng màn hình liên quan.
+      if (isAlertNotificationType(type)) {
+        final link = alertLinkFromPush(Map<String, dynamic>.from(message.data));
+        if (link != null) await openAppLink(nav, link);
+        return;
+      }
       switch (type) {
         case 'GROUP_ORDER_OPENED':
           final group = await _fetchGroupModel(groupId);
@@ -278,6 +285,9 @@ class PushNotificationService {
       'SETTLEMENT_CONFIRMED' => AppColors.success, // xanh lá đậm
       'SETTLEMENT_PAID' => AppColors.warning, // cam
       'SETTLEMENT_REQUEST' => AppColors.p500, // tím
+      'GROUP_ALERT_ANOMALOUS_EXPENSE' => AppColors.error,
+      'GROUP_ALERT_BUDGET' => AppColors.warning,
+      'GROUP_ALERT_FUND_LOW' => AppColors.warning,
       _ => AppColors.p700, // tím đậm mặc định
     };
 
@@ -286,6 +296,12 @@ class PushNotificationService {
       'SETTLEMENT_CONFIRMED' => Icons.check_circle_rounded,
       'SETTLEMENT_PAID' => Icons.move_to_inbox_rounded,
       'SETTLEMENT_REQUEST' => Icons.payment_rounded,
+      'GROUP_ALERT_ANOMALOUS_EXPENSE' => Icons.report_rounded,
+      'GROUP_ALERT_BUDGET' => Icons.account_balance_wallet_outlined,
+      'GROUP_ALERT_FUND_LOW' => Icons.savings_outlined,
+      'GROUP_ALERT_WEEKLY_SUMMARY' => Icons.insights_rounded,
+      'GROUP_ALERT_OVERDUE_DEBT' => Icons.schedule_rounded,
+      'GROUP_ALERT_PENDING_CONFIRMATION' => Icons.hourglass_bottom_rounded,
       _ => Icons.notifications_active_rounded,
     };
 
