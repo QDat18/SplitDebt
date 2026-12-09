@@ -73,6 +73,16 @@ app:
   mail:
     from: ${MAIL_FROM:no-reply@splitdebt.local}
     dev-otp-preview: ${MAIL_DEV_OTP_PREVIEW:false}
+  llm:
+    enabled: ${LLM_ENABLED:false}
+    provider: ${LLM_PROVIDER:deepseek}
+    model: ${LLM_MODEL:deepseek-ai/deepseek-v4.1-flash-1017}
+    base-url: ${LLM_BASE_URL:https://api-sf1.deploy.com/api/v1/chat/completions}
+    api-key: ${DEPLOY_API_KEY:${DEEPSEEK_API_KEY:${ANTHROPIC_API_KEY:}}}
+    reasoning-effort: ${LLM_REASONING_EFFORT:low}
+    timeout-ms: ${LLM_TIMEOUT_MS:5000}
+    max-calls-per-group-per-day: ${LLM_MAX_CALLS_PER_GROUP_PER_DAY:50}
+    max-tokens: ${LLM_MAX_TOKENS:1024}
 
 springdoc:
   api-docs:

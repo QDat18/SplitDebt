@@ -71,6 +71,7 @@ class BotCardData {
   final List<String> lines;
   final int? actionId;
   final List<BotCardOption> options;
+  final bool viaAi;
 
   const BotCardData({
     required this.kind,
@@ -78,6 +79,7 @@ class BotCardData {
     this.lines = const [],
     this.actionId,
     this.options = const [],
+    this.viaAi = false,
   });
 
   static BotCardData? tryParse(Object? payload) {
@@ -102,6 +104,7 @@ class BotCardData {
               .where((o) => o.command.isNotEmpty)
               .toList()
           : const [],
+      viaAi: payload['viaAi'] == true,
     );
   }
 }

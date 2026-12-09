@@ -1,0 +1,83 @@
+[
+  {
+    "id": "R01",
+    "storeName": "HIGHLANDS COFFEE",
+    "ocrText": "HIGHLANDS COFFEE\n123 Nguyen Hue, Q1\nPhin Sua Da (M)   2 x 39.000   78.000\nTra Sen Vang (L)  1 x 55.000   55.000\nBanh Mi Que       2 x 19.000   38.000\nTong cong: 171.000d",
+    "expectedItemsCount": 3,
+    "expectedTotal": 171000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R02",
+    "storeName": "PHO THIN BO HO",
+    "ocrText": "PHO THIN BO HO\nPho Tai Lan   3 x 70.000   210.000\nQuay nong     3 x 10.000    30.000\nTra da        3 x  5.000    15.000\nThanh tien: 255.000",
+    "expectedItemsCount": 3,
+    "expectedTotal": 255000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R03",
+    "storeName": "KATINAT SAIGON KAFE",
+    "ocrText": "KATINAT SAIGON KAFE\nTra Sua O Long Nuong  2 x 52.000  104.000\nCa Phe Sua Sai Gon   1 x 45.000   45.000\nGiam gia: -20.000\nTong thanh toan: 129.000",
+    "expectedItemsCount": 2,
+    "expectedTotal": 129000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R04",
+    "storeName": "PIZZA 4P'S",
+    "ocrText": "PIZZA 4P'S\nBurrata Parma Ham    1 x 280.000  280.000\nCrab Tomato Pasta    1 x 240.000  240.000\nHouse Salad          1 x 120.000  120.000\nVAT 8%: 51.200\nTong cong: 691.200",
+    "expectedItemsCount": 3,
+    "expectedTotal": 691200,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R05",
+    "storeName": "BACH HOA XANH",
+    "ocrText": "BACH HOA XANH\nMi Hao Hao thung     1 x 118.000  118.000\nNuoc suoi Aquafina   2 x  45.000   90.000\nSua tuoi Vinamilk    1 x  34.000   34.000\nTong tien: 242.000 VND",
+    "expectedItemsCount": 3,
+    "expectedTotal": 242000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R06",
+    "storeName": "CIRCLE K",
+    "ocrText": "CIRCLE K VIETNAM\nMy tron cay          2 x 28.000   56.000\nSting dau            2 x 12.000   24.000\nXuc xich Duc         1 x 18.000   18.000\nTotal: 98.000",
+    "expectedItemsCount": 3,
+    "expectedTotal": 98000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R07",
+    "storeName": "QUAN NHAU TU DO",
+    "ocrText": "QUAN NHAU TU DO\nLau ech mang cay     1 x 350.000  350.000\nBia Tiger thap       2 x 180.000  360.000\nKhoai tay chien      2 x  55.000  110.000\nVAT 10%: 82.000\nTong thanh toan: 902.000",
+    "expectedItemsCount": 3,
+    "expectedTotal": 902000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R08",
+    "storeName": "COM TAM CALI",
+    "ocrText": "COM TAM CALI\nCom suon bi cha      2 x 65.000  130.000\nCanh chua ca loc     1 x 55.000   55.000\nNuoc mia             2 x 15.000   30.000\nTong cong: 215.000",
+    "expectedItemsCount": 3,
+    "expectedTotal": 215000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R09",
+    "storeName": "GRABFOOD - BUN DAU",
+    "ocrText": "GRABFOOD\nBun dau thap cam     2 x 58.000  116.000\nCha com them         1 x 25.000   25.000\nPhi giao hang: 18.000\nKhuyen mai: -15.000\nTong thanh toan: 144.000",
+    "expectedItemsCount": 2,
+    "expectedTotal": 144000,
+    "expectTotalMismatch": false
+  },
+  {
+    "id": "R10",
+    "storeName": "HOA DON MO (LECH TONG)",
+    "ocrText": "QUAN CAFE\nBac xiu              1 x 35.000   35.000\nCa phe den           1 x 30.000   30.000\nTong thanh toan: 120.000",
+    "expectedItemsCount": 2,
+    "expectedTotal": 120000,
+    "expectTotalMismatch": true
+  }
+]
+

@@ -34,3 +34,15 @@ services:
         value: "false"
       - key: CORS_ALLOWED_ORIGINS
         value: "http://localhost:3000"
+      - key: LLM_ENABLED
+        value: "true"
+      - key: LLM_PROVIDER
+        value: "deepseek"
+      - key: LLM_MODEL
+        value: "deepseek-ai/deepseek-v4.1-flash-1017"
+      - key: LLM_BASE_URL
+        value: "https://api-sf1.deploy.com/api/v1/chat/completions"
+      - key: LLM_REASONING_EFFORT
+        value: "low"
+      - key: DEPLOY_API_KEY
+        sync: false

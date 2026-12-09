@@ -228,7 +228,13 @@ class RuleBasedReceiptParser implements ReceiptParser {
           final isPerWeightUnitPrice = tokens.length == 1 &&
               RegExp(r'^\s*/\s*(?:kg|gr|g|l|lit)\b', caseSensitive: false)
                   .hasMatch(row.substring(tokens.first.end));
-          if (!seenSummaryOrAdj && tokens.isNotEmpty && !isPerWeightUnitPrice) {
+          final nextIsTotalLabel = i + 1 < cleanedRows.length &&
+              rowTokens[i + 1].isEmpty &&
+              isTotalKeywordRow(cleanedRows[i + 1]);
+          if (!seenSummaryOrAdj &&
+              tokens.isNotEmpty &&
+              !isPerWeightUnitPrice &&
+              !nextIsTotalLabel) {
             String? mergedPrev;
             int? mergedIdx;
             if (isMergeableTextRow(i - 1)) {
@@ -327,7 +333,15 @@ class RuleBasedReceiptParser implements ReceiptParser {
       warnings.add('Không tìm thấy dòng tổng, đã cộng từ các món.');
     }
 
-    final diffTotal = (sumItems + sumAdj - totalAmount).abs();
+    var effectiveSumItems = sumItems;
+    if (items.length >= 2 &&
+        (items.last.totalPrice - totalAmount).abs() <= 1000 &&
+        (sumItems - items.last.totalPrice + sumAdj - totalAmount).abs() <= 1000) {
+      items.removeLast();
+      effectiveSumItems = items.fold<int>(0, (sum, e) => sum + e.totalPrice);
+    }
+
+    final diffTotal = (effectiveSumItems + sumAdj - totalAmount).abs();
     if (diffTotal > 1000) {
       warnings.add(
         'Tổng các món lệch ${_formatVnd(diffTotal)}đ so với tổng hoá đơn. Hãy kiểm tra lại.',
@@ -335,7 +349,7 @@ class RuleBasedReceiptParser implements ReceiptParser {
     }
 
     if (subtotal != null) {
-      final diffSub = (sumItems - subtotal).abs();
+      final diffSub = (effectiveSumItems - subtotal).abs();
       if (diffSub > 1000) {
         warnings.add(
           'Tổng các món lệch ${_formatVnd(diffSub)}đ so với tạm tính.',

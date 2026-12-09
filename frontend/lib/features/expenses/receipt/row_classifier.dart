@@ -42,6 +42,8 @@ RowKind classifyRow(String row, {required bool hasMoney}) {
   if (_matchesAny(norm, ReceiptKeywords.ignoreAlways) ||
       RegExp(r'^ban\s*[a-z]?\d+').hasMatch(norm) ||
       RegExp(r'^(?:diem|ca|quay)\b').hasMatch(norm) ||
+      RegExp(r'^(?:hd|so\s*hd|ma\s*hd|bill|order|inv|no\.?|ref|#)\s*[:#-]?\s*\d+').hasMatch(norm) ||
+      RegExp(r'^0\d{3,}$').hasMatch(norm) ||
       RegExp(r'^\d{8,14}$').hasMatch(norm) ||
       (hasMoney && RegExp(r'^the\b').hasMatch(norm)) ||
       _countMatches(norm, ReceiptKeywords.ignoreWhenNoMoney) >= 2) {

@@ -169,6 +169,7 @@ class ReceiptFlow {
         builder: (_) => ReceiptPreviewSheet(
           receipt: parsed,
           imagePath: scanPath,
+          rawOcrText: rows.join('\n'),
           onEdited: (updated) => editedReceipt = updated,
         ),
       );

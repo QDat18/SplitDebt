@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/network/dio_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import 'receipt_applier.dart';
@@ -16,12 +17,14 @@ enum PreviewAction { rescan, use, totalOnly }
 class ReceiptPreviewSheet extends StatefulWidget {
   final ParsedReceipt receipt;
   final String? imagePath;
+  final String? rawOcrText;
   final ValueChanged<ParsedReceipt>? onEdited;
 
   const ReceiptPreviewSheet({
     super.key,
     required this.receipt,
     this.imagePath,
+    this.rawOcrText,
     this.onEdited,
   });
 
@@ -52,10 +55,20 @@ class _EditableItemRow {
 class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
   late final List<_EditableItemRow> _rows;
   bool _showImage = false;
+  bool _aiLoading = false;
+  bool _viaAi = false;
+  String? _storeName;
+  late int _totalAmount;
+  late List<ParsedAdjustment> _adjustments;
+  late List<String> _warnings;
 
   @override
   void initState() {
     super.initState();
+    _storeName = widget.receipt.storeName;
+    _totalAmount = widget.receipt.totalAmount;
+    _adjustments = List<ParsedAdjustment>.from(widget.receipt.adjustments);
+    _warnings = List<String>.from(widget.receipt.warnings);
     _rows = widget.receipt.items
         .map(
           (item) => _EditableItemRow(
@@ -65,6 +78,32 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
           ),
         )
         .toList();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReceiptPreviewSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.receipt != widget.receipt) {
+      _viaAi = false;
+      _storeName = widget.receipt.storeName;
+      _totalAmount = widget.receipt.totalAmount;
+      _adjustments = List<ParsedAdjustment>.from(widget.receipt.adjustments);
+      _warnings = List<String>.from(widget.receipt.warnings);
+      for (final row in _rows) {
+        row.dispose();
+      }
+      _rows
+        ..clear()
+        ..addAll(
+          widget.receipt.items.map(
+            (item) => _EditableItemRow(
+              name: item.name,
+              quantity: item.quantity,
+              totalPrice: item.totalPrice,
+            ),
+          ),
+        );
+    }
   }
 
   @override
@@ -89,12 +128,104 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
     }).toList();
 
     return ParsedReceipt(
-      storeName: widget.receipt.storeName,
+      storeName: _storeName,
       receiptDate: widget.receipt.receiptDate,
       items: items,
-      adjustments: widget.receipt.adjustments,
-      totalAmount: widget.receipt.totalAmount,
-      warnings: widget.receipt.warnings,
+      adjustments: _adjustments,
+      totalAmount: _totalAmount,
+      warnings: _warnings,
+    );
+  }
+
+  Future<void> _parseWithAi() async {
+    final ocr = widget.rawOcrText?.trim() ?? '';
+    if (ocr.isEmpty || _aiLoading) return;
+    setState(() => _aiLoading = true);
+    try {
+      final resp = await dioClient.post(
+        '/receipts/parse',
+        data: {'ocrText': ocr},
+      );
+      final body = resp.data;
+      final data = body is Map ? body['data'] : null;
+      if (data is! Map) {
+        _showAiFallbackSnack('AI tạm thời không khả dụng, giữ kết quả cục bộ.');
+        return;
+      }
+      final rawItems = data['items'];
+      if (rawItems is! List || rawItems.isEmpty) {
+        _showAiFallbackSnack('AI chưa tách được món, giữ kết quả cục bộ.');
+        return;
+      }
+      final newRows = <_EditableItemRow>[];
+      for (final item in rawItems) {
+        if (item is! Map) continue;
+        final name = '${item['name'] ?? ''}'.trim();
+        if (name.isEmpty) continue;
+        final qty = math.max(1, (item['quantity'] as num?)?.toInt() ?? 1);
+        final lineTotal = math.max(0, (item['lineTotal'] as num?)?.toInt() ?? 0);
+        newRows.add(
+          _EditableItemRow(name: name, quantity: qty, totalPrice: lineTotal),
+        );
+      }
+      if (newRows.isEmpty) {
+        _showAiFallbackSnack('AI chưa tách được món, giữ kết quả cục bộ.');
+        return;
+      }
+      for (final r in _rows) {
+        r.dispose();
+      }
+      _rows
+        ..clear()
+        ..addAll(newRows);
+      final aiStore = '${data['storeName'] ?? ''}'.trim();
+      if (aiStore.isNotEmpty) {
+        _storeName = aiStore;
+      }
+      final aiTotal = (data['total'] as num?)?.toInt();
+      if (aiTotal != null && aiTotal > 0) {
+        _totalAmount = aiTotal;
+      }
+      final newAdjustments = <ParsedAdjustment>[];
+      final vat = (data['vat'] as num?)?.toInt() ?? 0;
+      if (vat > 0) {
+        newAdjustments.add(
+          ParsedAdjustment(type: AdjustmentType.vat, label: 'VAT', amount: vat),
+        );
+      }
+      final discount = (data['discount'] as num?)?.toInt() ?? 0;
+      if (discount > 0) {
+        newAdjustments.add(
+          ParsedAdjustment(
+            type: AdjustmentType.discount,
+            label: 'Giảm giá',
+            amount: -discount,
+          ),
+        );
+      }
+      _adjustments = newAdjustments;
+      final newWarnings = <String>[];
+      if (data['totalMismatch'] == true) {
+        newWarnings.add(
+          'Tổng các món AI tách chưa khớp tổng hóa đơn — vui lòng kiểm tra lại.',
+        );
+      }
+      _warnings = newWarnings;
+      _viaAi = true;
+      _notifyChanged();
+    } catch (_) {
+      _showAiFallbackSnack('Không gọi được AI, giữ nguyên kết quả quét cục bộ.');
+    } finally {
+      if (mounted) {
+        setState(() => _aiLoading = false);
+      }
+    }
+  }
+
+  void _showAiFallbackSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -143,9 +274,8 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
     final currentReceipt = _buildCurrentReceipt();
     final applied = ReceiptApplier.apply(currentReceipt, DateTime.now());
     final formTotal = applied.totalAmount;
-    final storeSuffix = (widget.receipt.storeName != null &&
-            widget.receipt.storeName!.trim().isNotEmpty)
-        ? ' · ${widget.receipt.storeName!.trim()}'
+    final storeSuffix = (_storeName != null && _storeName!.trim().isNotEmpty)
+        ? ' · ${_storeName!.trim()}'
         : '';
 
     return SafeArea(
@@ -377,9 +507,9 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
                                 ),
                               ),
                             ),
-                            if (widget.receipt.adjustments.isNotEmpty) ...[
+                            if (_adjustments.isNotEmpty) ...[
                               const Divider(height: 16, color: AppColors.n200),
-                              ...widget.receipt.adjustments.map((adj) {
+                              ..._adjustments.map((adj) {
                                 return Padding(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: AppDimensions.s4,
@@ -431,13 +561,12 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
                               ],
                             ),
                             if (!applied.adjustmentSkipped &&
-                                (formTotal - widget.receipt.totalAmount).abs() >
-                                    1000) ...[
+                                (formTotal - _totalAmount).abs() > 1000) ...[
                               const SizedBox(height: AppDimensions.s8),
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  'Tổng in trên hoá đơn: ${_formatVnd(widget.receipt.totalAmount)}. Có thể đã sót món, hãy kiểm tra.',
+                                  'Tổng in trên hoá đơn: ${_formatVnd(_totalAmount)}. Có thể đã sót món, hãy kiểm tra.',
                                   style: textTheme.bodySmall?.copyWith(
                                     color: AppColors.warning,
                                     fontWeight: FontWeight.w500,
@@ -461,7 +590,7 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
                           ],
                         ),
                       ),
-                      if (widget.receipt.warnings.isNotEmpty) ...[
+                      if (_warnings.isNotEmpty) ...[
                         const SizedBox(height: AppDimensions.s12),
                         Container(
                           padding: const EdgeInsets.all(AppDimensions.s12),
@@ -471,7 +600,7 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: widget.receipt.warnings
+                            children: _warnings
                                 .map(
                                   (w) => Row(
                                     crossAxisAlignment:
@@ -498,7 +627,7 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
                           ),
                         ),
                       ],
-                      if (widget.receipt.adjustments.isNotEmpty) ...[
+                      if (_adjustments.isNotEmpty) ...[
                         const SizedBox(height: AppDimensions.s10),
                         Text(
                           'VAT/phí/giảm giá sẽ được chia theo tỉ lệ giá từng món.',
@@ -512,6 +641,66 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
                 ),
               ),
               const SizedBox(height: AppDimensions.s14),
+              if (widget.rawOcrText != null &&
+                  widget.rawOcrText!.trim().isNotEmpty) ...[
+                Builder(
+                  builder: (context) {
+                    final needsAiFix = !_viaAi &&
+                        (_warnings.isNotEmpty ||
+                            (!applied.adjustmentSkipped &&
+                                (formTotal - _totalAmount).abs() > 1000));
+                    return SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _aiLoading ? null : _parseWithAi,
+                        icon: _aiLoading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(
+                                Icons.auto_awesome,
+                                size: 18,
+                                color: _viaAi
+                                    ? const Color(0xFF15803D)
+                                    : (needsAiFix
+                                        ? AppColors.warning
+                                        : AppColors.p500),
+                              ),
+                        label: Text(
+                          _aiLoading
+                              ? 'Đang tách món bằng AI...'
+                              : (_viaAi
+                                  ? 'Đã tách món bằng AI (Thử lại)'
+                                  : (needsAiFix
+                                      ? 'Tách lại bằng AI (Sửa dấu & lệch tổng)'
+                                      : 'Tách món bằng AI')),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor:
+                              needsAiFix ? AppColors.warningTint : null,
+                          foregroundColor: _viaAi
+                              ? const Color(0xFF15803D)
+                              : (needsAiFix ? AppColors.n900 : AppColors.p600),
+                          side: BorderSide(
+                            color: _viaAi
+                                ? const Color(0xFF86EFAC)
+                                : (needsAiFix
+                                    ? AppColors.warning
+                                    : AppColors.p200),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: AppDimensions.s10),
+              ],
               Row(
                 children: [
                   Expanded(

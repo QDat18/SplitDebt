@@ -153,4 +153,37 @@ void main() {
     expect(parsed.totalAmount, 550000);
     expect(parsed.warnings, isEmpty);
   });
+
+  test('ignores invoice, order, and leading-zero numbers as item prices', () {
+    final parsed = parser.parse([
+      'HIGHLANDS COFFEE',
+      'So hoa don: 004521',
+      'Ma don 12345',
+      'Order #9876',
+      '009912',
+      'Phin Sua Da  39.000',
+      'Banh Mi Que  19.000',
+      'Thanh tien  58.000',
+    ]);
+
+    expect(parsed.items.length, 2);
+    expect(parsed.items[0].name, 'Phin Sua Da');
+    expect(parsed.items[1].name, 'Banh Mi Que');
+    expect(parsed.totalAmount, 58000);
+    expect(parsed.warnings, isEmpty);
+  });
+
+  test('does not turn split total line into an item', () {
+    final parsed = parser.parse([
+      'QUAN BUN DAU',
+      'Bun dau thap cam  120.000',
+      'Tra tac  30.000',
+      '150.000',
+      'Tong thanh toan',
+    ]);
+
+    expect(parsed.items.length, 2);
+    expect(parsed.totalAmount, 150000);
+    expect(parsed.warnings, isEmpty);
+  });
 }

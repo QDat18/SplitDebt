@@ -21,18 +21,24 @@ import com.splitdebt.api.repository.UserRepository;
 import com.splitdebt.api.service.bot.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class GroupChatBotService {
 
     public static final String BOT_EMAIL = BotMessenger.BOT_EMAIL;
+
+    private static final Pattern COMPLEX_NATURAL_HINT = Pattern.compile(
+            "(?i)(?:trả|với|nhưng|không tính|khong tinh|trừ|chia cả)"
+    );
 
     private final BotCommandRegistry registry;
     private final BotMessenger messenger;
@@ -40,6 +46,37 @@ public class GroupChatBotService {
     private final GroupRepository groupRepository;
     private final UserRepository userRepository;
     private final TransactionTemplate transactionTemplate;
+    private final BotIntentParser botIntentParser;
+
+    @Autowired
+    public GroupChatBotService(
+            BotCommandRegistry registry,
+            BotMessenger messenger,
+            BotActionService actionService,
+            GroupRepository groupRepository,
+            UserRepository userRepository,
+            TransactionTemplate transactionTemplate,
+            BotIntentParser botIntentParser
+    ) {
+        this.registry = registry;
+        this.messenger = messenger;
+        this.actionService = actionService;
+        this.groupRepository = groupRepository;
+        this.userRepository = userRepository;
+        this.transactionTemplate = transactionTemplate;
+        this.botIntentParser = botIntentParser;
+    }
+
+    public GroupChatBotService(
+            BotCommandRegistry registry,
+            BotMessenger messenger,
+            BotActionService actionService,
+            GroupRepository groupRepository,
+            UserRepository userRepository,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(registry, messenger, actionService, groupRepository, userRepository, transactionTemplate, null);
+    }
 
     /** Gọi sau khi tin nhắn của người dùng đã được lưu. Không bao giờ ném exception ra ngoài. */
     public void handleIfBotCommand(GroupMessage incoming) {
@@ -93,6 +130,13 @@ public class GroupChatBotService {
                 if (natural) {
                     String body = text.substring(4).trim();
                     resolved = registry.resolveNatural(body, ctx);
+                    boolean isComplex = COMPLEX_NATURAL_HINT.matcher(body).find();
+                    if ((resolved.command() == null || isComplex) && botIntentParser != null) {
+                        Optional<BotReply> aiReply = botIntentParser.tryResolve(ctx, body);
+                        if (aiReply.isPresent()) {
+                            return aiReply.get();
+                        }
+                    }
                 } else {
                     resolved = registry.resolveSlash(text);
                 }
