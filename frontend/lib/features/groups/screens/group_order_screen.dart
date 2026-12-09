@@ -86,79 +86,235 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     final urlCtrl = TextEditingController();
     var splitMode = 'PROPORTIONAL';
     var deadlineMinutes = 30;
+    const popularStores = [
+      ('Phúc Long', 'https://food.grab.com/vn/vi/restaurants?search=Ph%C3%BAc%20Long'),
+      ('Highlands', 'https://food.grab.com/vn/vi/restaurants?search=Highlands%20Coffee'),
+      ('Katinat', 'https://food.grab.com/vn/vi/restaurants?search=Katinat'),
+      ('Mixue', 'https://food.grab.com/vn/vi/restaurants?search=Mixue'),
+      ('Cơm tấm', 'https://food.grab.com/vn/vi/restaurants?search=C%C6%A1m%20t%E1%BA%A5m'),
+      ('Bún đậu', 'https://food.grab.com/vn/vi/restaurants?search=B%C3%BAn%20%C4%91%E1%BA%ADu'),
+    ];
 
-    final ok = await showDialog<bool>(
+    String buildGrabSearchUrl(String name) =>
+        'https://food.grab.com/vn/vi/restaurants?search=${Uri.encodeComponent(name.trim())}';
+
+    final ok = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: const Text('Mở phiên đặt đơn nhóm'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: storeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Tên quán (VD: Phúc Long / Cơm tấm)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Link GrabFood / Đơn nhóm (tuỳ chọn)',
-                    hintText: 'https://food.grab.com/...',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  value: deadlineMinutes,
-                  decoration: const InputDecoration(labelText: 'Thời gian gom món'),
-                  items: const [
-                    DropdownMenuItem(value: 15, child: Text('15 phút')),
-                    DropdownMenuItem(value: 30, child: Text('30 phút')),
-                    DropdownMenuItem(value: 60, child: Text('60 phút')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setD(() => deadlineMinutes = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: splitMode,
-                  decoration: const InputDecoration(labelText: 'Chia phí ship'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'PROPORTIONAL',
-                      child: Text('Theo tỷ lệ giá món (Khuyên dùng)'),
+        builder: (ctx, setD) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 20),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.n300,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
                     ),
-                    DropdownMenuItem(
-                      value: 'EQUAL',
-                      child: Text('Chia đều theo đầu người'),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.p50,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.add_shopping_cart_rounded,
+                            size: 18,
+                            color: AppColors.p500,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Mở phiên đặt đơn nhóm',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.n900,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20, color: AppColors.n500),
+                          onPressed: () => Navigator.pop(ctx, false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Gợi ý quán phổ biến (tự điền tên & link tìm kiếm):',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.n600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: popularStores
+                          .map(
+                            (s) => ActionChip(
+                              label: Text(
+                                s.$1,
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                              ),
+                              onPressed: () {
+                                setD(() {
+                                  storeCtrl.text = s.$1;
+                                  urlCtrl.text = s.$2;
+                                });
+                              },
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: storeCtrl,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => setD(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Tên quán',
+                        hintText: 'VD: Phúc Long / Cơm tấm',
+                        filled: true,
+                        fillColor: const Color(0xFFF6F7F9),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: urlCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Link GrabFood / Đơn nhóm (tuỳ chọn)',
+                        hintText: 'https://food.grab.com/...',
+                        filled: true,
+                        fillColor: const Color(0xFFF6F7F9),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        suffixIcon: IconButton(
+                          tooltip: 'Dán link từ Clipboard',
+                          icon: const Icon(Icons.content_paste_rounded, size: 18),
+                          onPressed: () async {
+                            final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                            final clipText = clip?.text?.trim() ?? '';
+                            if (clipText.isNotEmpty) {
+                              setD(() => urlCtrl.text = clipText);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    if (storeCtrl.text.trim().isNotEmpty)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () {
+                                setD(() => urlCtrl.text = buildGrabSearchUrl(storeCtrl.text));
+                              },
+                              icon: const Icon(Icons.link_rounded, size: 16),
+                              label: const Text('Gợi ý link GrabFood'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () async {
+                                final uri = Uri.parse(buildGrabSearchUrl(storeCtrl.text));
+                                if (await canLaunchUrl(uri)) {
+                                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                }
+                              },
+                              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                              label: const Text('Mở tìm trên Grab'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Thời gian gom món',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.n700),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [15, 30, 60]
+                          .map(
+                            (m) => ChoiceChip(
+                              label: Text('$m phút'),
+                              selected: deadlineMinutes == m,
+                              onSelected: (_) => setD(() => deadlineMinutes = m),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Cách chia phí ship',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.n700),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Theo tỉ lệ giá món'),
+                          selected: splitMode == 'PROPORTIONAL',
+                          onSelected: (_) => setD(() => splitMode = 'PROPORTIONAL'),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Chia đều theo người'),
+                          selected: splitMode == 'EQUAL',
+                          onSelected: (_) => setD(() => splitMode = 'EQUAL'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: storeCtrl.text.trim().isEmpty
+                          ? null
+                          : () => Navigator.pop(ctx, true),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Mở phiên đặt đơn', style: TextStyle(fontWeight: FontWeight.w600)),
                     ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) setD(() => splitMode = v);
-                  },
                 ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (storeCtrl.text.trim().isNotEmpty) {
-                  Navigator.pop(ctx, true);
-                }
-              },
-              child: const Text('Mở phiên'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
 
@@ -333,6 +489,260 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Lỗi nhập món từ OCR: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importBulkItemsWithAi(int orderId) async {
+    final textCtrl = TextEditingController();
+    var parsing = false;
+    var parsedItems = <Map<String, dynamic>>[];
+    var shippingFee = 0.0;
+    var orderDiscount = 0.0;
+    String? aiError;
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 20),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.n300,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.p50,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.auto_awesome, size: 18, color: AppColors.p500),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Nhập hàng loạt món bằng AI',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20, color: AppColors.n500),
+                          onPressed: () => Navigator.pop(ctx, false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: textCtrl,
+                      maxLines: 4,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        labelText: 'Dán tin nhắn đặt món / text giỏ hàng',
+                        hintText: 'Vd: An trà sữa 45k ít đá, Bình 2 cà phê sữa 70k, Chi cơm sườn 55k...',
+                        filled: true,
+                        fillColor: const Color(0xFFF6F7F9),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        suffixIcon: IconButton(
+                          tooltip: 'Dán từ Clipboard',
+                          icon: const Icon(Icons.content_paste_rounded, size: 18),
+                          onPressed: () async {
+                            final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                            final clipText = clip?.text?.trim() ?? '';
+                            if (clipText.isNotEmpty) {
+                              setD(() => textCtrl.text = clipText);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        avatar: const Icon(Icons.auto_awesome, size: 14, color: AppColors.p500),
+                        label: const Text(
+                          'Thử mẫu: An trà sữa 45k, Bình 2 cafe 70k',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                        onPressed: () => setD(
+                          () => textCtrl.text =
+                              'An trà sữa ô long ít đường 45k, Bình 2 ly cà phê sữa 70k, ship 20k',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: parsing
+                          ? null
+                          : () async {
+                              final raw = textCtrl.text.trim();
+                              if (raw.isEmpty) return;
+                              setD(() {
+                                parsing = true;
+                                aiError = null;
+                              });
+                              try {
+                                final resp = await ApiClient.post(
+                                  '/v1/groups/${widget.groupId}/orders/parse-text',
+                                  {'text': raw},
+                                );
+                                final data = resp['data'];
+                                if (data is! Map || (data['items'] as List? ?? []).isEmpty) {
+                                  setD(() {
+                                    aiError = 'AI chưa tách được món (kiểm tra lại nội dung hoặc LLM đang tắt).';
+                                    parsedItems = [];
+                                  });
+                                } else {
+                                  final list = (data['items'] as List)
+                                      .whereType<Map>()
+                                      .map((e) => {
+                                            ...Map<String, dynamic>.from(e),
+                                            'selected': true,
+                                          })
+                                      .toList();
+                                  setD(() {
+                                    parsedItems = list;
+                                    shippingFee = (data['shippingFee'] as num?)?.toDouble() ?? 0;
+                                    orderDiscount = (data['orderDiscount'] as num?)?.toDouble() ?? 0;
+                                  });
+                                }
+                              } catch (e) {
+                                setD(() => aiError = 'Không gọi được AI: $e');
+                              } finally {
+                                setD(() => parsing = false);
+                              }
+                            },
+                      icon: parsing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.auto_awesome, size: 18),
+                      label: Text(parsing ? 'Đang tách món...' : 'Tách danh sách bằng AI'),
+                    ),
+                    if (aiError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        aiError!,
+                        style: const TextStyle(color: AppColors.error, fontSize: 12.5),
+                      ),
+                    ],
+                    if (parsedItems.isNotEmpty) ...[
+                      const Divider(height: 22),
+                      Text(
+                        'Đã tách ${parsedItems.length} món — kiểm tra trước khi thêm:',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      for (var i = 0; i < parsedItems.length; i++)
+                        CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: parsedItems[i]['selected'] == true,
+                          onChanged: (v) => setD(() => parsedItems[i]['selected'] = v == true),
+                          title: Text(
+                            '${parsedItems[i]['quantity']}× ${parsedItems[i]['itemName']}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            [
+                              if ((parsedItems[i]['memberName'] ?? '').toString().isNotEmpty)
+                                'Người đặt: ${parsedItems[i]['memberName']}',
+                              'Đơn giá: ${money(parsedItems[i]['unitPrice'])}',
+                              if ((parsedItems[i]['note'] ?? '').toString().isNotEmpty)
+                                '${parsedItems[i]['note']}',
+                            ].join(' • '),
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.n600),
+                          ),
+                        ),
+                      if (shippingFee > 0 || orderDiscount > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'Gợi ý phụ phí từ tin nhắn: Ship ${money(shippingFee)} • Giảm ${money(orderDiscount)} (nhập khi Chốt đơn)',
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.p600),
+                          ),
+                        ),
+                      FilledButton(
+                        onPressed: parsedItems.any((e) => e['selected'] == true)
+                            ? () => Navigator.pop(ctx, true)
+                            : null,
+                        child: Text(
+                          'Thêm ${parsedItems.where((e) => e['selected'] == true).length} món vào đơn',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    final selectedToAdd = parsedItems.where((e) => e['selected'] == true).toList();
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    textCtrl.dispose();
+
+    if (confirmed != true || selectedToAdd.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      for (final item in selectedToAdd) {
+        final memberName = (item['memberName'] ?? '').toString().trim();
+        final rawNote = (item['note'] ?? '').toString().trim();
+        final note = [
+          if (memberName.isNotEmpty) 'Cho $memberName',
+          if (rawNote.isNotEmpty) rawNote,
+        ].join(' • ');
+        await ApiClient.post('/v1/orders/$orderId/items', {
+          'itemName': item['itemName'],
+          'quantity': (item['quantity'] as num?)?.toInt() ?? 1,
+          'unitPrice': (item['unitPrice'] as num?)?.toDouble() ?? 0,
+          'note': note,
+        });
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Đã thêm ${selectedToAdd.length} món từ tin nhắn bằng AI!')),
+        );
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi thêm món: $e')),
         );
       }
     } finally {
@@ -907,7 +1317,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
           ],
           if (isActiveOrder) ...[
             const SizedBox(height: 14),
-            if (isOpen)
+            if (isOpen) ...[
               Row(
                 children: [
                   Expanded(
@@ -927,6 +1337,20 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _importBulkItemsWithAi(orderId),
+                  icon: const Icon(Icons.auto_awesome, size: 17, color: AppColors.p500),
+                  label: const Text('Nhập hàng loạt từ tin nhắn (AI)'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.p600,
+                    side: const BorderSide(color: AppColors.p200),
+                  ),
+                ),
+              ),
+            ],
             if (isCreator) ...[
               const SizedBox(height: 8),
               Row(

@@ -149,9 +149,13 @@ class ReceiptFlow {
       try {
         parsed = activeParser.parse(rows);
       } on ReceiptUnreadable catch (e) {
-        onScanningChanged(false);
-        _showError(context, e.message);
-        return null;
+        parsed = ParsedReceipt(
+          items: const [],
+          totalAmount: 0,
+          warnings: [
+            '${e.message} Bạn có thể bấm "Tách lại bằng AI" bên dưới.',
+          ],
+        );
       } catch (_) {
         onScanningChanged(false);
         _showError(context, 'Không quét được hoá đơn. Vui lòng thử lại.');

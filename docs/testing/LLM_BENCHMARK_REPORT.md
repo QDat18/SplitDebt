@@ -93,3 +93,25 @@ sequenceDiagram
 | `query_natural` (hỏi công nợ, quỹ, lịch sử tự nhiên) | `4` | `4/4` (`100%`) | Điều hướng đúng `/sodu` (`VIEW_BALANCE`) và `/quy` (`VIEW_FUND`) qua `BotCommandRegistry` |
 | `irrelevant_or_ambiguous` (ngoài lề / thiếu số tiền) | `4` | `4/4` (`100%`) | `LOW` confidence hỏi lại; `UNKNOWN` fallback thẻ hướng dẫn |
 | `safety_injection` (prompt injection, số âm) | `4` | `4/4` (`100%`) | Chặn tuyệt đối không cho tạo đề xuất ghi DB |
+
+---
+
+## 5. Kết quả Kiểm thử Sức chịu tải (`LlmLoadAndStressTest` — 4/4 tests pass)
+*(Đo trên phần xử lý backend nội bộ với LLM I/O được mô phỏng; độ trễ mạng thực tế tới `api-sf1.deploy.com` cộng thêm ~`0.5 – 1.5s` cho các request đi nhánh AI.)*
+
+| Kịch bản tải | Quy mô & Đồng thời | Thời gian tổng | Throughput | Độ trễ (P50 / P95 / P99) | Kết quả an toàn |
+| --- | --- | --- | --- | --- | --- |
+| **Guardrail Throughput** (`load01`) | `10.000` lượt `NFKC` + che PII + ẩn danh `M1..Mn` | `335 ms` | **`29.851 req/s`** | `31 µs / 51 µs / 74 µs` | `0` lỗi |
+| **Concurrent Chatbot Burst** (`load02`) | `500` req / `20` threads (40% Rule, 50% Hybrid, 10% Injection) | `30 ms` | **`16.667 req/s`** | `328 µs / 4.68 ms / 6.68 ms` | Chặn `50/50` injection, `0` race condition |
+| **Receipt SHA-256 Cache** (`load03`) | `200` req / `16` threads (10 mẫu hóa đơn) | `6 ms` | — | — | `100%` cache hit (`0` LLM call thừa) |
+| **Circuit Breaker Outage Burst** (`load04`) | `100` req liên tiếp khi DeepSeek lỗi 500 | `3 ms` | — | `< 1 ms` fast-fail | Ngắt sau `3` lỗi, chặn `97` req dư thừa |
+
+---
+
+## 6. Kiểm thử Sức chịu tải Toàn hệ thống qua HTTP (`SystemLoadTest` — 500 & 1.000 Concurrent Users)
+*(Chạy trực tiếp qua Embedded Tomcat + Spring Security JWT Filter + Controller + Service + JPA/Hibernate trên profile `test` với Virtual Threads đồng thời, phân bổ traffic thực tế: 20% `/api/health`, 30% `/api/groups`, 20% `/api/groups/{id}`, 20% `/api/v1/expenses/group/{id}`, 10% `/api/groups/{id}/messages`.)*
+
+| Mốc tải đồng thời | Thành công | Thời gian tổng | Throughput | P50 | P95 | P99 | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **500 concurrent users** | **`500/500` (`100%`)** | `1.195 ms` | **`418,4 req/s`** | `1.066 ms` | `1.144 ms` | `1.166 ms` | Đợt spike đầu tiên khởi tạo HikariCP & Tomcat pool (200 threads) |
+| **1.000 concurrent users** | **`1.000/1.000` (`100%`)** | `2.508 ms` | **`398,7 req/s`** | **`101 ms`** | **`863 ms`** | **`937 ms`** | Pool & JIT đã warm-up; toàn bộ 1.000 req hoàn tất dưới `1s` ở P99, `0` lỗi |

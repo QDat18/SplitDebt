@@ -8,7 +8,10 @@ import com.splitdebt.api.dto.ApiResponse;
 import com.splitdebt.api.entity.enums.ShippingSplitMode;
 import com.splitdebt.api.exception.UserNotFoundException;
 import com.splitdebt.api.repository.UserRepository;
+import com.splitdebt.api.service.GroupAccessService;
 import com.splitdebt.api.service.GroupOrderService;
+import com.splitdebt.api.service.llm.GroupOrderLlmParser;
+import com.splitdebt.api.service.llm.OrderParseDto;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @Tag(name = "7. Group Orders", description = "Đặt đơn nhóm (GrabFood / ShopeeFood)")
 @RestController
@@ -28,6 +32,8 @@ public class GroupOrderController {
 
     private final GroupOrderService groupOrderService;
     private final UserRepository userRepository;
+    private final GroupAccessService groupAccessService;
+    private final GroupOrderLlmParser groupOrderLlmParser;
 
     private Long currentUserId() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -55,6 +61,16 @@ public class GroupOrderController {
                 currentUserId()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(dto));
+    }
+
+    @PostMapping("/groups/{groupId}/orders/parse-text")
+    public ResponseEntity<ApiResponse<OrderParseDto>> parseOrderText(
+            @PathVariable Long groupId,
+            @RequestBody Map<String, String> body) {
+        Long userId = currentUserId();
+        groupAccessService.requireActiveMember(groupId, userId);
+        String text = body == null ? "" : body.getOrDefault("text", "");
+        return ResponseEntity.ok(ApiResponse.ok(groupOrderLlmParser.parse(groupId, userId, text).orElse(null)));
     }
 
     @PostMapping("/orders/{orderId}/items")

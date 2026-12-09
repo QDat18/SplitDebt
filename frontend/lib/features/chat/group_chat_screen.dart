@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../groups/models/group_model.dart';
 import 'active_chat.dart';
 import 'bot_action_repository.dart';
+import 'bot_command_sheets.dart';
 import 'chat_logic.dart';
 import 'chat_models.dart';
 import 'chat_notifier.dart';
@@ -183,6 +184,13 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
             ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer();
           }
         });
+        if (text.toLowerCase().startsWith('@bot')) {
+          Future<void>.delayed(const Duration(milliseconds: 1400), () {
+            if (mounted) {
+              ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer();
+            }
+          });
+        }
       }
     }
 
@@ -1205,18 +1213,33 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
         ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer();
       }
     });
+    if (command.toLowerCase().startsWith('@bot')) {
+      Future<void>.delayed(const Duration(milliseconds: 1400), () {
+        if (mounted) {
+          ref.read(chatNotifierProvider(_groupId).notifier).refreshNewer();
+        }
+      });
+    }
+  }
+
+  Future<void> _openBotSheet(Future<String?> Function(BuildContext) opener) async {
+    final cmd = await opener(context);
+    if (cmd != null && cmd.trim().isNotEmpty && mounted) {
+      await _sendBotCommand(cmd.trim());
+    }
   }
 
   Widget _buildBotQuickCommands() {
-    const commands = [
-      ('/chi ', 'Chi nhanh', Icons.add_card_rounded, true, false),
-      ('/dat ', 'Đặt món', Icons.fastfood_outlined, false, false),
-      ('/vote ', 'Tạo vote', Icons.poll_outlined, false, false),
-      ('/sodu', 'Số dư', Icons.pie_chart_outline_rounded, false, true),
-      ('/chot', 'Xén nợ', Icons.auto_fix_high_rounded, false, true),
-      ('/nhacno', 'Nhắc nợ', Icons.notifications_none_rounded, false, true),
-      ('/quy', 'Quỹ nhóm', Icons.savings_outlined, false, true),
-      ('/help', 'Trợ giúp', Icons.help_outline_rounded, false, true),
+    final commands = <(String label, IconData icon, bool isPrimary, VoidCallback onTap)>[
+      ('Hỏi AI', Icons.auto_awesome, true, () => _openBotSheet(showBotAiAssistantSheet)),
+      ('Chia tiền', Icons.add_card_rounded, true, () => _openBotSheet(showBotExpenseSheet)),
+      ('Tạo vote', Icons.poll_outlined, false, () => _openBotSheet(showBotVoteSheet)),
+      ('Đặt món', Icons.fastfood_outlined, false, () => _openBotSheet(showBotOrderSheet)),
+      ('Quỹ nhóm', Icons.savings_outlined, false, () => _openBotSheet(showBotFundSheet)),
+      ('Số dư', Icons.pie_chart_outline_rounded, false, () => _sendBotCommand('/sodu')),
+      ('Xén nợ', Icons.auto_fix_high_rounded, false, () => _sendBotCommand('/chot')),
+      ('Nhắc nợ', Icons.notifications_none_rounded, false, () => _sendBotCommand('/nhacno')),
+      ('Trợ giúp', Icons.help_outline_rounded, false, () => _sendBotCommand('/help')),
     ];
     return Container(
       width: double.infinity,
@@ -1234,7 +1257,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final (cmd, label, icon, isPrimary, autoSend) in commands)
+            for (final (label, icon, isPrimary, onTap) in commands)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Material(
@@ -1244,17 +1267,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
-                    onTap: () {
-                      if (autoSend) {
-                        _sendBotCommand(cmd);
-                      } else {
-                        _textController.text = cmd;
-                        _textController.selection = TextSelection.fromPosition(
-                          TextPosition(offset: cmd.length),
-                        );
-                        setState(() {});
-                      }
-                    },
+                    onTap: onTap,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,

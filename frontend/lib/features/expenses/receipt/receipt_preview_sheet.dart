@@ -158,12 +158,16 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
         return;
       }
       final newRows = <_EditableItemRow>[];
+      var aiRowsSum = 0;
       for (final item in rawItems) {
         if (item is! Map) continue;
         final name = '${item['name'] ?? ''}'.trim();
         if (name.isEmpty) continue;
         final qty = math.max(1, (item['quantity'] as num?)?.toInt() ?? 1);
-        final lineTotal = math.max(0, (item['lineTotal'] as num?)?.toInt() ?? 0);
+        final unitPrice = math.max(0, (item['unitPrice'] as num?)?.toInt() ?? 0);
+        final rawLineTotal = math.max(0, (item['lineTotal'] as num?)?.toInt() ?? 0);
+        final lineTotal = rawLineTotal > 0 ? rawLineTotal : (qty * unitPrice);
+        aiRowsSum += lineTotal;
         newRows.add(
           _EditableItemRow(name: name, quantity: qty, totalPrice: lineTotal),
         );
@@ -178,22 +182,25 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
       _rows
         ..clear()
         ..addAll(newRows);
-      final aiStore = '${data['storeName'] ?? ''}'.trim();
-      if (aiStore.isNotEmpty) {
+      final rawStore = data['storeName'];
+      final aiStore = rawStore is String ? rawStore.trim() : '';
+      if (aiStore.isNotEmpty && aiStore.toLowerCase() != 'null') {
         _storeName = aiStore;
       }
+      final vat = (data['vat'] as num?)?.toInt() ?? 0;
+      final discount = (data['discount'] as num?)?.toInt() ?? 0;
       final aiTotal = (data['total'] as num?)?.toInt();
       if (aiTotal != null && aiTotal > 0) {
         _totalAmount = aiTotal;
+      } else {
+        _totalAmount = math.max(0, aiRowsSum + vat - discount);
       }
       final newAdjustments = <ParsedAdjustment>[];
-      final vat = (data['vat'] as num?)?.toInt() ?? 0;
       if (vat > 0) {
         newAdjustments.add(
           ParsedAdjustment(type: AdjustmentType.vat, label: 'VAT', amount: vat),
         );
       }
-      final discount = (data['discount'] as num?)?.toInt() ?? 0;
       if (discount > 0) {
         newAdjustments.add(
           ParsedAdjustment(
@@ -743,8 +750,10 @@ class _ReceiptPreviewSheetState extends State<ReceiptPreviewSheet> {
               ),
               const SizedBox(height: AppDimensions.s4),
               TextButton(
-                onPressed: () =>
-                    Navigator.of(context).pop(PreviewAction.totalOnly),
+                onPressed: () {
+                  widget.onEdited?.call(_buildCurrentReceipt());
+                  Navigator.of(context).pop(PreviewAction.totalOnly);
+                },
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.n700,
                 ),

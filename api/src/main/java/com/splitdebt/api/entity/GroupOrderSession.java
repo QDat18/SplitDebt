@@ -52,7 +52,7 @@ public class GroupOrderSession extends BaseEntity {
     @Builder.Default
     private boolean paidFromFund = false;
 
-    @Column(name = "deadline_warning_sent", nullable = false)
+    @Column(name = "deadline_warning_sent", columnDefinition = "boolean not null default false")
     @Builder.Default
     private boolean deadlineWarningSent = false;
 
