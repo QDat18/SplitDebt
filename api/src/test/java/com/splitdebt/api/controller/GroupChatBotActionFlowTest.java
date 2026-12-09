@@ -200,6 +200,17 @@ class GroupChatBotActionFlowTest {
     }
 
     @Test
+    void unknownNaturalMessageShowsRoleClarificationCard() throws Exception {
+        send(khiemToken, "@bot hom nay an gi");
+        JsonNode card = lastMessage(khiemToken);
+        assertEquals("HELP", card.get("payload").get("kind").asText());
+        assertTrue(card.get("payload").get("title").asText().contains("SplitDebt"));
+        String lines = card.get("payload").get("lines").toString();
+        assertTrue(lines.contains("@bot"));
+        assertTrue(lines.contains("/help"));
+    }
+
+    @Test
     void helpIsGeneratedFromCommands() throws Exception {
         send(khiemToken, "/help");
         JsonNode card = lastMessage(khiemToken);

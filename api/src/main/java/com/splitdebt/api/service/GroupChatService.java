@@ -12,7 +12,9 @@ import com.splitdebt.api.repository.GroupMessageRepository;
 import com.splitdebt.api.repository.GroupRepository;
 import com.splitdebt.api.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -24,10 +26,20 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class GroupChatService {
+
+    private static final ExecutorService BOT_EXECUTOR = Executors.newFixedThreadPool(4, runnable -> {
+        Thread t = new Thread(runnable, "group-chat-bot");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final GroupMessageRepository groupMessageRepository;
     private final GroupRepository groupRepository;
@@ -46,6 +58,9 @@ public class GroupChatService {
 
     @Autowired(required = false)
     private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
+    @Value("${app.bot.async:true}")
+    private boolean botAsync = true;
 
     public record SendResult(MessageDto message, boolean created) {}
 
@@ -115,11 +130,20 @@ public class GroupChatService {
 
                 return groupMessageRepository.saveAndFlush(message);
             });
+            SendResult result = new SendResult(toDto(saved), true);
             groupChatPushService.notifyNewMessage(saved);
             if (groupChatBotService != null) {
-                groupChatBotService.handleIfBotCommand(saved);
+                if (botAsync) {
+                    CompletableFuture.runAsync(() -> groupChatBotService.handleIfBotCommand(saved), BOT_EXECUTOR)
+                            .exceptionally(ex -> {
+                                log.warn("Async bot command error: {}", ex.getMessage());
+                                return null;
+                            });
+                } else {
+                    groupChatBotService.handleIfBotCommand(saved);
+                }
             }
-            return new SendResult(toDto(saved), true);
+            return result;
         } catch (DataIntegrityViolationException ex) {
             GroupMessage raced = groupMessageRepository
                     .findBySenderIdAndClientMessageId(userId, req.clientMessageId())

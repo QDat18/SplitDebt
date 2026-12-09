@@ -74,4 +74,15 @@ public class BotCommandRegistry {
         lines.add("Lệnh ghi tiền (/chi, /gopquy, /chiquy) sẽ hỏi xác nhận trước khi lưu, và hoàn tác được bằng /huy trong 10 phút.");
         return BotCard.help("Trợ lý nhóm SplitDebt", lines);
     }
+
+    public BotCard unsupportedNaturalCard() {
+        return BotCard.help(
+                "Mình là trợ lý tài chính nhóm SplitDebt",
+                List.of(
+                        "Mình không phải bot trò chuyện tự do, mà chuyên hỗ trợ chia tiền, xem số dư, quản lý quỹ và chốt nợ trong nhóm.",
+                        "Thử gõ tự nhiên: \"@bot chia 240k lẩu @Hùng\" • \"@bot xem số dư\" • \"@bot xem quỹ\" • \"@bot chốt nợ\"",
+                        "Hoặc gõ /help để xem toàn bộ danh sách lệnh."
+                )
+        );
+    }
 }

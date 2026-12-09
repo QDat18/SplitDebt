@@ -129,6 +129,9 @@ public class GroupChatBotService {
                 BotCommandRegistry.Resolved resolved;
                 if (natural) {
                     String body = text.substring(4).trim();
+                    if (body.isEmpty()) {
+                        return BotReply.quiet(registry.unsupportedNaturalCard());
+                    }
                     resolved = registry.resolveNatural(body, ctx);
                     boolean isComplex = COMPLEX_NATURAL_HINT.matcher(body).find();
                     if ((resolved.command() == null || isComplex) && botIntentParser != null) {
@@ -136,6 +139,9 @@ public class GroupChatBotService {
                         if (aiReply.isPresent()) {
                             return aiReply.get();
                         }
+                    }
+                    if (resolved.command() == null) {
+                        return BotReply.quiet(registry.unsupportedNaturalCard());
                     }
                 } else {
                     resolved = registry.resolveSlash(text);
