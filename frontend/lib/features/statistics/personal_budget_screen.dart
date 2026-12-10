@@ -100,7 +100,8 @@ class _PersonalBudgetScreenState extends State<PersonalBudgetScreen> {
     }
   }
 
-  Future<void> _addPersonalExpense({String? presetTitle, double? presetAmount}) async {
+  /// Trả về true nếu đã lưu thành công.
+  Future<bool> _addPersonalExpense({String? presetTitle, double? presetAmount}) async {
     final titleCtrl = TextEditingController(text: presetTitle ?? '');
     final amountCtrl = TextEditingController(
       text: presetAmount != null && presetAmount > 0
@@ -172,14 +173,16 @@ class _PersonalBudgetScreenState extends State<PersonalBudgetScreen> {
     titleCtrl.dispose();
     amountCtrl.dispose();
 
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted) return false;
     setState(() => _busy = true);
+    var saved = false;
     try {
       await ApiClient.post('/v1/personal-expenses', {
         'title': title,
         'categoryName': category,
         'amount': amt,
       });
+      saved = true;
       await _load();
     } catch (e) {
       if (mounted) {
@@ -190,6 +193,7 @@ class _PersonalBudgetScreenState extends State<PersonalBudgetScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return saved;
   }
 
   Future<void> _scanPersonalReceipt() async {
@@ -201,10 +205,17 @@ class _PersonalBudgetScreenState extends State<PersonalBudgetScreen> {
       },
     );
     if (applied == null || !mounted) return;
-    await _addPersonalExpense(
+    final saved = await _addPersonalExpense(
       presetTitle: applied.title,
       presetAmount: applied.totalAmount?.toDouble(),
     );
+    if (!saved || !mounted) return;
+    // Quét ở đây là chi tiêu CÁ NHÂN, không hiện ở tab "Chi tiêu" của nhóm.
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Hoá đơn này ghi vào chi tiêu cá nhân, không chia cho nhóm. '
+          'Muốn chia cho nhóm, vào nhóm → Thêm chi tiêu → Quét hoá đơn.'),
+      duration: Duration(seconds: 5),
+    ));
   }
 
   Future<void> _deletePersonalExpense(int id) async {

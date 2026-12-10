@@ -58,6 +58,19 @@ public class ExpenseController {
         return ResponseEntity.ok(ApiResponse.success(response, "Lay danh sach chi tieu trong nhom thanh cong"));
     }
 
+    // GET /api/v1/expenses/group/{groupId}/page?page=0&size=20&filter=ALL|PENDING_ME|DISPUTED
+    // Phân trang tab "Chi tiêu": khoản mới thêm trước, kèm tổng tiền của cả nhóm.
+    @GetMapping("/group/{groupId}/page")
+    public ResponseEntity<ApiResponse<com.splitdebt.api.dto.response.ExpensePageResponse>> getExpensePage(
+            @PathVariable Long groupId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "ALL") String filter) {
+        return ResponseEntity.ok(ApiResponse.success(
+                expenseService.getExpensePageByGroupId(groupId, currentUserId(), page, size, filter),
+                "Lay trang chi tieu thanh cong"));
+    }
+
     // PUT /api/v1/expenses/{id} - Cap nhat khoản chi tieu (check khoa logic khi da chot nợ)
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<ExpenseResponse>> updateExpense(

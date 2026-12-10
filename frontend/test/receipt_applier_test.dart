@@ -119,6 +119,26 @@ void main() {
     expect(applied.expenseDate, isNull);
   });
 
+  test('[FIX-20] receipt date older than 60 days (OCR misread) falls back to today', () {
+    final parsed = ParsedReceipt(
+      storeName: 'Quán Test',
+      receiptDate: DateTime(2019, 10, 7),
+      items: const [ParsedItem(name: 'Cơm', quantity: 1, totalPrice: 50000)],
+      totalAmount: 50000,
+    );
+    final applied = ReceiptApplier.apply(parsed, now);
+    expect(applied.expenseDate, isNull,
+        reason: 'Ngày quá cũ sẽ làm khoản chi nằm cuối danh sách, người dùng tưởng chưa lưu');
+
+    final recent = ParsedReceipt(
+      storeName: 'Quán Test',
+      receiptDate: now.subtract(const Duration(days: 3)),
+      items: const [ParsedItem(name: 'Cơm', quantity: 1, totalPrice: 50000)],
+      totalAmount: 50000,
+    );
+    expect(ReceiptApplier.apply(recent, now).expenseDate, isNotNull);
+  });
+
   test('when items miss money, form total equals sum of items', () {
     const parsed = ParsedReceipt(
       items: [

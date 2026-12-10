@@ -675,6 +675,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen>
           : SplitMode.item;
       _recalculateSplit();
     });
+    // Quét hoá đơn chỉ điền sẵn form; nhắc rõ để người dùng không tưởng là đã lưu.
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Đã điền từ hoá đơn (ngày ${DateFormat('dd/MM/yyyy').format(_expenseDate)}). '
+          'Kiểm tra lại rồi bấm Lưu để thêm vào chi tiêu nhóm.'),
+      duration: const Duration(seconds: 5),
+    ));
   }
 
   void _openOcrLab() {

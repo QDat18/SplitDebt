@@ -18,6 +18,13 @@ public interface ExpenseService {
 
     List<ExpenseResponse> getExpensesByGroupId(Long groupId, Long currentUserId);
 
+    /**
+     * Một trang của tab "Chi tiêu".
+     * @param filter ALL (mặc định), PENDING_ME (chờ tôi duyệt), DISPUTED (cần xem lại)
+     */
+    com.splitdebt.api.dto.response.ExpensePageResponse getExpensePageByGroupId(
+            Long groupId, Long currentUserId, int page, int size, String filter);
+
     ExpenseResponse updateExpense(Long id, CreateExpenseRequest request, Long currentUserId);
 
     ExpenseResponse confirmExpense(Long id, ConfirmExpenseRequest request, Long currentUserId);

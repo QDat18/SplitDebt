@@ -280,7 +280,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Transactional(readOnly = true)
     public List<ExpenseResponse> getExpensesByGroupId(Long groupId, Long currentUserId) {
         groupAccessService.requireActiveMember(groupId, currentUserId);
-        List<Expense> expenses = expenseRepository.findByGroupIdOrderByExpenseDateDesc(groupId);
+        List<Expense> expenses = expenseRepository.findByGroupIdOrderByCreatedAtDescIdDesc(groupId);
         List<ExpenseResponse> responses = new ArrayList<>();
 
         for (Expense expense : expenses) {
@@ -290,6 +290,42 @@ public class ExpenseServiceImpl implements ExpenseService {
         }
 
         return responses;
+    }
+
+    /** Số khoản mỗi trang tối đa, tránh app xin quá nhiều một lần. */
+    static final int MAX_PAGE_SIZE = 50;
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.splitdebt.api.dto.response.ExpensePageResponse getExpensePageByGroupId(
+            Long groupId, Long currentUserId, int page, int size, String filter) {
+        groupAccessService.requireActiveMember(groupId, currentUserId);
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(
+                safePage, safeSize,
+                org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Order.desc("createdAt"),
+                        org.springframework.data.domain.Sort.Order.desc("id")));
+        String f = filter == null ? "ALL" : filter.trim().toUpperCase(java.util.Locale.ROOT);
+        org.springframework.data.domain.Page<Expense> result = switch (f) {
+            case "PENDING_ME" -> expenseRepository.findPendingForUser(
+                    groupId, currentUserId, com.splitdebt.api.entity.enums.ApprovalStatus.PENDING, pageable);
+            case "DISPUTED" -> expenseRepository.findByGroupIdAndConfirmationStatus(
+                    groupId, com.splitdebt.api.entity.enums.ExpenseConfirmationStatus.DISPUTED, pageable);
+            case "ALL" -> expenseRepository.findByGroupId(groupId, pageable);
+            default -> throw new IllegalArgumentException("Bo loc khong hop le: " + filter);
+        };
+        List<ExpenseResponse> items = new ArrayList<>();
+        for (Expense expense : result.getContent()) {
+            items.add(mapToExpenseResponse(expense,
+                    expenseParticipantRepository.findByExpenseId(expense.getId()),
+                    expenseItemRepository.findByExpenseId(expense.getId())));
+        }
+        return new com.splitdebt.api.dto.response.ExpensePageResponse(
+                items, safePage, safeSize, result.getTotalElements(), result.hasNext(),
+                expenseRepository.sumTotalAmountByGroupId(groupId),
+                expenseRepository.countByGroupId(groupId));
     }
 
     @Override
