@@ -148,7 +148,10 @@ public class GroupChatBotService {
         } catch (IllegalArgumentException | GroupPermissionException ex) {
             return BotReply.quiet(BotCard.error("Mình chưa làm được", List.of(ex.getMessage() != null ? ex.getMessage() : "Lỗi không rõ")));
         } catch (RuntimeException ex) {
-            log.warn("Bot command failed: {}", ex.getMessage(), ex);
+            // Ghi đủ lệnh + nhóm + stacktrace để tra lỗi trên log Render; chat chỉ hiện câu chung.
+            String commandName = text.isBlank() ? "" : text.trim().split("\\s+", 2)[0];
+            log.error("Bot command failed: command={} groupId={} messageId={} error={}",
+                    commandName, group.getId(), incoming.getId(), ex.getMessage(), ex);
             return BotReply.quiet(BotCard.error("Mình gặp lỗi khi xử lý lệnh", List.of(
                     "Bạn thử lại sau, hoặc làm trực tiếp trong app nhé.")));
         }
