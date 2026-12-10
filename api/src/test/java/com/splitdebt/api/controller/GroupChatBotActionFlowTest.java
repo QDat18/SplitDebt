@@ -12,6 +12,7 @@ import com.splitdebt.api.service.ConsentService;
 import com.splitdebt.api.service.FcmPushService;
 import com.splitdebt.api.service.GroupChatPushService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -50,6 +51,7 @@ class GroupChatBotActionFlowTest {
     @Autowired private GroupRepository groups;
     @Autowired private GroupMemberRepository groupMembers;
     @Autowired private ExpenseRepository expenses;
+    @Autowired private com.splitdebt.api.repository.ExpenseParticipantRepository expenseParticipants;
     @Autowired private GroupFundTransactionRepository fundTxs;
     @Autowired private BotPendingActionRepository botActions;
     @Autowired private ConsentService consentService;
@@ -223,6 +225,52 @@ class GroupChatBotActionFlowTest {
 
     // ------------------------------------------------------------------ helpers
 
+    @Test
+    @DisplayName("[FIX-13] \"/chi 180k Bún đậu mình bao cả nhóm\" → khoản chi chỉ có người trả, không ai nợ")
+    void treatCreatesExpenseWithPayerOnly() throws Exception {
+        send(khiemToken, "/chi 180k Ăn bún đậu mình bao cả nhóm");
+        JsonNode card = lastMessage(khiemToken);
+        assertEquals("CONFIRM", card.get("payload").get("kind").asText());
+        String lines = card.get("payload").get("lines").toString();
+        assertTrue(lines.contains("bao cả nhóm"), lines);
+        assertFalse(lines.contains("Chia đều"), lines);
+        long actionId = card.get("action").get("id").asLong();
+
+        mockMvc.perform(post("/api/groups/{g}/bot/actions/{a}/confirm", group.getId(), actionId)
+                        .header("Authorization", "Bearer " + khiemToken))
+                .andExpect(status().isOk());
+        BotPendingAction confirmed = botActions.findById(actionId).orElseThrow();
+        Expense expense = expenses.findById(confirmed.getResultRefId()).orElseThrow();
+        assertEquals("Ăn bún đậu", expense.getTitle());
+        assertEquals(0, new BigDecimal("180000").compareTo(expense.getTotalAmount()));
+        assertEquals(khiem.getId(), expense.getPayer().getId());
+        var parts = expenseParticipants.findByExpenseId(expense.getId());
+        assertEquals(1, parts.size());
+        assertEquals(khiem.getId(), parts.get(0).getUser().getId());
+
+        JsonNode result = lastMessage(khiemToken);
+        assertTrue(result.get("payload").get("lines").toString().contains("bao cả nhóm"));
+    }
+
+    @Test
+    @DisplayName("[FIX-14] \"@bot ... 180k mình bao cả nhóm\" (AI tắt) cũng hiểu là bao")
+    void naturalTreatWithoutAi() throws Exception {
+        send(khiemToken, "@bot Ăn bún đậu 180k mình bao cả nhóm");
+        JsonNode card = lastMessage(khiemToken);
+        assertEquals("CONFIRM", card.get("payload").get("kind").asText());
+        String lines = card.get("payload").get("lines").toString();
+        assertTrue(lines.contains("bao cả nhóm"), lines);
+        assertFalse(lines.contains("Chia đều"), lines);
+    }
+
+    @Test
+    @DisplayName("[FIX-15] Chia đều cả nhóm vẫn chia cho mọi thành viên ACTIVE")
+    void normalSplitStillSplitsEveryone() throws Exception {
+        send(khiemToken, "/chi 300k Lẩu thái");
+        String lines = lastMessage(khiemToken).get("payload").get("lines").toString();
+        assertTrue(lines.contains("Chia đều 3 người"), lines);
+    }
+
     private void send(String token, String content) throws Exception {
         mockMvc.perform(post("/api/groups/{gid}/messages", group.getId())
                         .header("Authorization", "Bearer " + token)
@@ -237,7 +285,7 @@ class GroupChatBotActionFlowTest {
         String body = mockMvc.perform(get("/api/groups/{gid}/messages", group.getId())
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         JsonNode messages = objectMapper.readTree(body).get("data").get("messages");
         return messages.get(messages.size() - 1);
     }

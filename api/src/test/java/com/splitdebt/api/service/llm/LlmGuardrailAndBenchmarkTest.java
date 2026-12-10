@@ -12,6 +12,7 @@ import com.splitdebt.api.repository.GroupMemberRepository;
 import com.splitdebt.api.repository.LlmUsageLogRepository;
 import com.splitdebt.api.service.bot.*;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
@@ -157,6 +158,53 @@ class LlmGuardrailAndBenchmarkTest {
         BotIntentDto hallucinatedMember = new BotIntentDto(
                 "CREATE_EXPENSE", 100_000d, "Lẩu", "M99", List.of("M1"), true, "HIGH", null);
         assertFalse(guardrail.validateExpenseIntent(hallucinatedMember, an, anon).valid());
+    }
+
+    @Test
+    @DisplayName("[FIX-16] Guardrail: \"cả nhóm\" (participantKeys rỗng, includeSender=true) → đủ 4 người, không bị từ chối")
+    void fix16_wholeGroupIncludesEveryone() {
+        LlmSafetyGuardrail.AnonymizedMembers anon = guardrail.anonymizeMembers(activeMembers, an.getId());
+        BotIntentDto dto = new BotIntentDto("CREATE_EXPENSE", 400_000d, "Lẩu", null, List.of(), true, "HIGH", null);
+        LlmSafetyGuardrail.BotIntentValidation v = guardrail.validateExpenseIntent(dto, an, anon);
+        assertTrue(v.valid(), v.rejectReason());
+        assertEquals(4, v.participants().size());
+    }
+
+    @Test
+    @DisplayName("[FIX-17] AI trả treat=true → đề xuất khoản chi chỉ có người trả, thẻ ghi 'bao cả nhóm'")
+    void fix17_treatIntentCreatesPayerOnlyExpense() {
+        LlmClient client = mock(LlmClient.class);
+        BotIntentDto dto = new BotIntentDto("CREATE_EXPENSE", 180_000d, "Ăn bún đậu mình bao cả nhóm", null,
+                List.of(), true, "HIGH", null, true);
+        when(client.extractJson(any(), eq(BotIntentDto.class))).thenReturn(LlmClient.Result.ok(dto, 100, 30, 200));
+
+        BotIntentParser parser = new BotIntentParser(client, props, rateLimiter, guardrail, memberRepo, actionService, commandRegistry);
+        BotContext ctx = new BotContext(group, an, 5L, true);
+        Optional<BotReply> reply = parser.tryResolve(ctx, "Ăn bún đậu 180k mình bao cả nhóm");
+
+        assertTrue(reply.isPresent());
+        verify(actionService).propose(eq(ctx), eq(BotActionType.CREATE_EXPENSE),
+                argThat(p -> p instanceof BotActionService.ExpensePayload ep
+                        && ep.participantIds().equals(List.of(an.getId()))
+                        && ep.payerId().equals(an.getId())
+                        && ep.title().equals("Ăn bún đậu")),
+                anyString(),
+                argThat(lines -> lines.stream().anyMatch(l -> l.contains("bao cả nhóm"))));
+    }
+
+    @Test
+    @DisplayName("[FIX-18] AI quên đặt treat nhưng câu có 'mình bao' → lớp dự phòng vẫn hiểu là bao")
+    void fix18_regexFallbackWhenAiMissesTreat() {
+        LlmClient client = mock(LlmClient.class);
+        BotIntentDto dto = new BotIntentDto("CREATE_EXPENSE", 180_000d, "Bún đậu", null, List.of(), true, "HIGH", null);
+        when(client.extractJson(any(), eq(BotIntentDto.class))).thenReturn(LlmClient.Result.ok(dto, 100, 30, 200));
+
+        BotIntentParser parser = new BotIntentParser(client, props, rateLimiter, guardrail, memberRepo, actionService, commandRegistry);
+        parser.tryResolve(new BotContext(group, an, 6L, true), "bún đậu 180k mình bao cả nhóm");
+        verify(actionService).propose(any(), eq(BotActionType.CREATE_EXPENSE),
+                argThat(p -> p instanceof BotActionService.ExpensePayload ep
+                        && ep.participantIds().equals(List.of(an.getId()))),
+                anyString(), anyList());
     }
 
     // ==================== LLM-01 .. LLM-10: BotIntentParser ====================

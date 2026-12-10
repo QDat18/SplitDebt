@@ -28,9 +28,10 @@ public class BotIntentParser {
                     "participantKeys", Map.of("type", "array", "items", Map.of("type", "string")),
                     "includeSender", Map.of("type", "boolean"),
                     "confidence", Map.of("type", "string", "enum", List.of("HIGH", "LOW")),
-                    "clarifyQuestion", Map.of("type", List.of("string", "null"))
+                    "clarifyQuestion", Map.of("type", List.of("string", "null")),
+                    "treat", Map.of("type", "boolean", "description", "true nếu người trả bao/khao/đãi cả nhóm, không ai phải trả lại")
             ),
-            "required", List.of("intent", "amount", "title", "payerKey", "participantKeys", "includeSender", "confidence", "clarifyQuestion"),
+            "required", List.of("intent", "amount", "title", "payerKey", "participantKeys", "includeSender", "confidence", "clarifyQuestion", "treat"),
             "additionalProperties", false
     );
 
@@ -100,7 +101,8 @@ public class BotIntentParser {
         String intentType = intent.intent() == null ? "UNKNOWN" : intent.intent().toUpperCase(Locale.ROOT);
 
         return switch (intentType) {
-            case "CREATE_EXPENSE" -> Optional.of(handleCreateExpense(ctx, intent, members));
+            case "CREATE_EXPENSE" -> Optional.of(handleCreateExpense(ctx, intent, members,
+                    Boolean.TRUE.equals(intent.treat()) || BotTreatDetector.isTreat(sanitized.text())));
             case "VIEW_BALANCE" -> Optional.of(runSlash(ctx, "/sodu", ""));
             case "VIEW_FUND" -> Optional.of(runSlash(ctx, "/quy", ""));
             case "SETTLE_SUGGEST" -> Optional.of(runSlash(ctx, "/chot", ""));
@@ -117,7 +119,8 @@ public class BotIntentParser {
     private BotReply handleCreateExpense(
             BotContext ctx,
             BotIntentDto intent,
-            LlmSafetyGuardrail.AnonymizedMembers members
+            LlmSafetyGuardrail.AnonymizedMembers members,
+            boolean treat
     ) {
         if ("LOW".equalsIgnoreCase(intent.confidence())) {
             String q = (intent.clarifyQuestion() != null && !intent.clarifyQuestion().isBlank())
@@ -126,12 +129,28 @@ public class BotIntentParser {
             return BotReply.quiet(BotCard.error("Cần xác nhận lại thông tin", List.of(q)).withViaAi(true));
         }
 
-        LlmSafetyGuardrail.BotIntentValidation val = guardrail.validateExpenseIntent(intent, ctx.sender(), members);
+        LlmSafetyGuardrail.BotIntentValidation val = guardrail.validateExpenseIntent(intent, ctx.sender(), members, treat);
         if (!val.valid()) {
             return BotReply.quiet(BotCard.error("Chưa thể tạo đề xuất", List.of(val.rejectReason())).withViaAi(true));
         }
 
         List<Long> participantIds = val.participants().stream().map(User::getId).toList();
+        if (treat) {
+            String title = BotTreatDetector.stripTreatPhrase(val.title());
+            if (title.isBlank()) title = "Chi tiêu nhóm";
+            BotReply treatReply = actionService.propose(
+                    ctx,
+                    BotActionType.CREATE_EXPENSE,
+                    new BotActionService.ExpensePayload(val.amount(), title, val.payer().getId(), participantIds),
+                    "🤖 Bot hiểu bằng AI: " + title,
+                    List.of(
+                            "Tổng tiền: " + BotText.vnd(val.amount()),
+                            "Người trả: " + val.payer().getFullName(),
+                            val.payer().getFullName() + " bao cả nhóm · Không ai phải trả lại"
+                    )
+            );
+            return new BotReply(treatReply.card().withViaAi(true), treatReply.pushToGroup());
+        }
         BigDecimal each = val.amount().divide(BigDecimal.valueOf(participantIds.size()), 0, RoundingMode.HALF_UP);
         String names = String.join(", ", val.participants().stream().map(User::getFullName).toList());
 
@@ -179,6 +198,10 @@ public class BotIntentParser {
                   * "chia đôi với X", "ăn cùng X", "đi chung với X" -> participantKeys = [mã của X], includeSender = true.
                   * "trả hộ X", "mua hộ X", "ứng cho X" (người gõ không dùng chung) -> participantKeys = [mã của X], includeSender = false.
                   * "X trả ... chia cho Y và Z" (không nhắc người gõ) -> payerKey = mã của X, participantKeys = [mã của Y, mã của Z], includeSender = false.
+                  * "bao", "khao", "đãi", "mời" (vd "mình bao cả nhóm", "tui khao", "Lan đãi cả lũ") = người trả chịu hết,
+                    KHÔNG ai phải trả lại -> treat = true, participantKeys = [], includeSender = true, payerKey = người bao.
+                    Không nhầm với "bao nhiêu", "bao giờ", "bao lâu", "thông báo", "mỗi người".
+                    Các câu chia tiền bình thường -> treat = false.
                 - Phân biệt tra cứu:
                   * Hỏi ai nợ ai / công nợ cá nhân -> VIEW_BALANCE.
                   * Hỏi quỹ nhóm còn bao nhiêu -> VIEW_FUND.

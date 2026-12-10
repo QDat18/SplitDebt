@@ -128,6 +128,18 @@ public class LlmSafetyGuardrail {
             User sender,
             AnonymizedMembers members
     ) {
+        return validateExpenseIntent(dto, sender, members, false);
+    }
+
+    /**
+     * @param treat true khi người trả "bao cả nhóm": người tham gia chỉ còn người trả, không phát sinh nợ.
+     */
+    public BotIntentValidation validateExpenseIntent(
+            BotIntentDto dto,
+            User sender,
+            AnonymizedMembers members,
+            boolean treat
+    ) {
         if (dto == null) {
             return BotIntentValidation.reject("Không đọc được ý định từ câu lệnh.");
         }
@@ -167,15 +179,20 @@ public class LlmSafetyGuardrail {
                 participantMap.put(u.getId(), u);
             }
         }
-        if (Boolean.TRUE.equals(dto.includeSender()) && sender != null) {
-            participantMap.put(sender.getId(), sender);
-        }
-        if (participantMap.isEmpty()) {
+        if (treat) {
+            // Bao cả nhóm: chỉ người trả chịu tiền.
+            participantMap.clear();
+            participantMap.put(payer.getId(), payer);
+        } else if (participantMap.isEmpty()) {
+            // Không nêu tên ai ("chia đều cả nhóm") → cả nhóm, đã gồm người gõ.
+            // Trước đây includeSender=true được thêm trước nên danh sách chỉ còn người gõ → bị từ chối.
             for (User u : members.byKey().values()) {
                 participantMap.put(u.getId(), u);
             }
+        } else if (Boolean.TRUE.equals(dto.includeSender()) && sender != null) {
+            participantMap.put(sender.getId(), sender);
         }
-        if (participantMap.size() == 1 && payer != null && participantMap.containsKey(payer.getId())) {
+        if (!treat && participantMap.size() == 1 && payer != null && participantMap.containsKey(payer.getId())) {
             return BotIntentValidation.reject("Khoản chi chỉ có mỗi người trả thì không phát sinh công nợ.");
         }
         return new BotIntentValidation(
