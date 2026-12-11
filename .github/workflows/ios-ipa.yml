@@ -8,11 +8,20 @@ on:
         required: true
         default: 'https://splitdebt-api.onrender.com/api'
         type: string
+      runner:
+        description: 'macOS runner (đổi sang macos-13 hoặc macos-15 nếu macos-latest quá tải)'
+        required: true
+        default: 'macos-15'
+        type: choice
+        options:
+          - macos-15
+          - macos-13
+          - macos-latest
 
 jobs:
   build-ios:
     name: Build Unsigned IPA (for Sideloadly / AltStore)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
 
     steps:
       - name: Checkout repository
