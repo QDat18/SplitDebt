@@ -22,6 +22,10 @@ class AppliedReceipt {
 }
 
 class ReceiptApplier {
+  /// Ngày trên hoá đơn cũ hơn mốc này coi như OCR đọc sai (hoặc hoá đơn quá cũ) → dùng ngày hôm nay.
+  /// Nếu không, khoản chi bị xếp tận cuối danh sách (sắp theo ngày chi) và người dùng tưởng chưa lưu.
+  static const int maxReceiptAgeDays = 60;
+
   static (String, DateTime?) _resolveTitleAndDate(
     ParsedReceipt parsed,
     DateTime now,
@@ -31,7 +35,8 @@ class ReceiptApplier {
       final d = parsed.receiptDate!;
       final receiptDay = DateTime(d.year, d.month, d.day);
       final today = DateTime(now.year, now.month, now.day);
-      if (!receiptDay.isAfter(today)) {
+      final oldest = today.subtract(const Duration(days: maxReceiptAgeDays));
+      if (!receiptDay.isAfter(today) && !receiptDay.isBefore(oldest)) {
         safeDate = receiptDay;
       }
     }

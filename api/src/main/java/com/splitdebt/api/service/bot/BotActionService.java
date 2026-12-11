@@ -342,9 +342,12 @@ public class BotActionService {
             BotCard card = switch (a.getActionType()) {
                 case CREATE_EXPENSE -> {
                     ExpensePayload p = fromJson(a.getPayload(), ExpensePayload.class);
+                    boolean treat = p.participantIds().size() == 1 && p.participantIds().contains(p.payerId());
                     yield BotCard.result("Đã tạo khoản chi \"" + p.title() + "\"", List.of(
                             "• Tổng tiền: " + BotText.vnd(p.amount()) + " (" + who + " trả)",
-                            "• Chia đều " + p.participantIds().size() + " người",
+                            treat ? "• " + (Objects.equals(p.payerId(), a.getRequester().getId()) ? who : "Người trả")
+                                    + " bao cả nhóm · Không ai phải trả lại"
+                                  : "• Chia đều " + p.participantIds().size() + " người",
                             "Gõ /huy trong " + UNDO_WINDOW.toMinutes() + " phút nếu tạo nhầm."));
                 }
                 case FUND_CONTRIBUTION -> {

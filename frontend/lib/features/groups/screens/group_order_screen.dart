@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/pdf_components.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../expenses/receipt/receipt_flow.dart';
+import '../../../core/utils/user_error_message.dart';
 
 class GroupOrderScreen extends StatefulWidget {
   final int groupId;
@@ -337,7 +338,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không tạo được phiên đặt đơn: $e')),
+          SnackBar(content: Text('Không tạo được phiên đặt đơn: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -435,7 +436,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thêm được món: $e')),
+          SnackBar(content: Text('Không thêm được món: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -488,7 +489,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi nhập món từ OCR: $e')),
+          SnackBar(content: Text('Lỗi nhập món từ OCR: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -637,7 +638,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
                                   });
                                 }
                               } catch (e) {
-                                setD(() => aiError = 'Không gọi được AI: $e');
+                                setD(() => aiError = 'Không gọi được AI: ${userErrorMessage(e)}');
                               } finally {
                                 setD(() => parsing = false);
                               }
@@ -742,7 +743,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi thêm món: $e')),
+          SnackBar(content: Text('Lỗi thêm món: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -758,7 +759,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không cập nhật được trạng thái khóa: $e')),
+          SnackBar(content: Text('Không cập nhật được trạng thái khóa: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -788,7 +789,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không đặt giống được món: $e')),
+          SnackBar(content: Text('Không đặt giống được món: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -823,7 +824,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không xóa được món: $e')),
+          SnackBar(content: Text('Không xóa được món: ${userErrorMessage(e)}')),
         );
       }
     } finally {
@@ -953,7 +954,7 @@ class _GroupOrderScreenState extends State<GroupOrderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không chốt được đơn: $e')),
+          SnackBar(content: Text('Không chốt được đơn: ${userErrorMessage(e)}')),
         );
       }
     } finally {

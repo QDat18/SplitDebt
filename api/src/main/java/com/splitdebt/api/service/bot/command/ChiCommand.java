@@ -58,6 +58,10 @@ public class ChiCommand implements BotCommand {
 
         List<GroupMember> active = groupMemberRepository.findByGroupIdAndStatus(ctx.groupId(), GroupMemberStatus.ACTIVE);
         String rest = parsed.remainingText();
+        // "mình bao cả nhóm", "tui khao": người gõ trả hết, không ai phải trả lại.
+        if (BotTreatDetector.isTreat(rest)) {
+            return proposeTreat(ctx, parsed.amount(), rest);
+        }
         boolean excludeMe = EXCLUDE_ME.matcher(rest).find();
         rest = EXCLUDE_ME.matcher(rest).replaceAll(" ");
 
@@ -115,6 +119,23 @@ public class ChiCommand implements BotCommand {
                         "• Tổng tiền: " + BotText.vnd(parsed.amount()) + " (" + ctx.sender().getFullName() + " trả)",
                         "• Chia đều " + participants.size() + " người, khoảng " + BotText.vnd(perPerson) + "/người",
                         "• Gồm: " + names
+                ));
+    }
+
+    /** Khoản chi "bao cả nhóm": chỉ người trả là người tham gia nên không phát sinh nợ. */
+    private BotReply proposeTreat(BotContext ctx, java.math.BigDecimal amount, String rest) {
+        String title = cleanTitle(BotTreatDetector.stripTreatPhrase(MENTION_PATTERN.matcher(rest).replaceAll(" ")));
+        if (title.isBlank()) title = "Chi tiêu nhóm";
+        if (title.length() > 180) title = title.substring(0, 180);
+        String who = ctx.sender().getFullName();
+        return actionService.propose(ctx, BotActionType.CREATE_EXPENSE,
+                new BotActionService.ExpensePayload(amount, title, ctx.sender().getId(),
+                        List.of(ctx.sender().getId())),
+                "Ghi khoản \"" + title + "\" (" + who + " bao)?",
+                List.of(
+                        "• Tổng tiền: " + BotText.vnd(amount) + " (" + who + " trả)",
+                        "• " + who + " bao cả nhóm · Không ai phải trả lại",
+                        "• Khoản chi vẫn được ghi vào sổ chi tiêu của nhóm"
                 ));
     }
 

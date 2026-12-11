@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.util.List;
 
 /**
  * Tự động bổ sung cột mới trên PostgreSQL nếu bảng đã tồn tại từ phiên bản trước
@@ -22,20 +23,44 @@ public class PostgresColumnPatcher implements ApplicationRunner {
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
 
+    /**
+     * Các cột thêm vào bảng đã có dữ liệu, kèm DEFAULT để Postgres chấp nhận NOT NULL.
+     * Câu lệnh idempotent (ADD COLUMN IF NOT EXISTS) nên chạy mỗi lần khởi động đều an toàn.
+     */
+    static final List<String> PATCHES = List.of(
+            "ALTER TABLE IF EXISTS group_order_sessions "
+                    + "ADD COLUMN IF NOT EXISTS deadline_warning_sent boolean NOT NULL DEFAULT false",
+            // Đặt đơn nhóm: thiếu 2 cột này làm mọi câu SQL trên group_order_sessions lỗi
+            // ("column discount_split_mode ... does not exist") → không mở được phiên, /dat lỗi.
+            "ALTER TABLE IF EXISTS group_order_sessions "
+                    + "ADD COLUMN IF NOT EXISTS discount_split_mode varchar(20) NOT NULL DEFAULT 'PROPORTIONAL'",
+            "ALTER TABLE IF EXISTS group_order_sessions "
+                    + "ADD COLUMN IF NOT EXISTS paid_from_fund boolean NOT NULL DEFAULT false"
+    );
+
     @Override
     public void run(ApplicationArguments args) {
+        String product;
         try (Connection conn = dataSource.getConnection()) {
-            String product = conn.getMetaData().getDatabaseProductName();
-            if (product != null && product.toLowerCase().contains("postgresql")) {
-                jdbcTemplate.execute(
-                        "ALTER TABLE IF EXISTS group_order_sessions "
-                                + "ADD COLUMN IF NOT EXISTS deadline_warning_sent boolean NOT NULL DEFAULT false"
-                );
-                log.info("Verified group_order_sessions.deadline_warning_sent column on PostgreSQL");
-            }
+            product = conn.getMetaData().getDatabaseProductName();
         } catch (Exception ex) {
             log.warn("PostgresColumnPatcher skipped: {}", ex.getMessage());
+            return;
         }
+        if (product == null || !product.toLowerCase().contains("postgresql")) {
+            return;
+        }
+        int ok = 0;
+        for (String sql : PATCHES) {
+            try {
+                jdbcTemplate.execute(sql);
+                ok++;
+            } catch (Exception ex) {
+                // Một câu lỗi không được chặn các câu còn lại.
+                log.warn("PostgresColumnPatcher failed [{}]: {}", sql, ex.getMessage());
+            }
+        }
+        log.info("Verified group_order_sessions columns on PostgreSQL ({}/{} patches ok): "
+                + "deadline_warning_sent, discount_split_mode, paid_from_fund", ok, PATCHES.size());
     }
 }
-

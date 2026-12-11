@@ -13,6 +13,8 @@ import '../alerts/alert_models.dart';
 import '../groups/models/group_model.dart';
 import 'active_chat.dart';
 import 'bot_action_repository.dart';
+import 'bot_command_catalog.dart';
+import 'bot_command_palette.dart';
 import 'bot_command_sheets.dart';
 import 'chat_logic.dart';
 import 'chat_models.dart';
@@ -37,6 +39,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     with WidgetsBindingObserver {
   late final int _groupId;
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _inputFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
   Timer? _pollTimer;
@@ -217,6 +220,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     _fcmSubscription?.cancel();
     _scrollController.dispose();
     _textController.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -341,7 +345,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildBotQuickCommands(),
+                      ..._buildCommandAssist(),
                       _buildInputBar(),
                     ],
                   ),
@@ -555,14 +559,24 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                         ? CrossAxisAlignment.end
                         : CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        message.content,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.35,
-                          color: isMine ? Colors.white : AppColors.n900,
-                        ),
-                      ),
+                      Builder(builder: (_) {
+                        // Tin gọi lệnh ("/chi 240k ...", "@bot ...") hiện gọn: icon + tên lệnh + nội dung.
+                        final summary = summarizeBotCommand(message.content);
+                        if (summary != null) {
+                          return BotCommandBubbleContent(
+                            summary: summary,
+                            isMine: isMine,
+                          );
+                        }
+                        return Text(
+                          message.content,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.35,
+                            color: isMine ? Colors.white : AppColors.n900,
+                          ),
+                        );
+                      }),
                       const SizedBox(height: 4),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1249,17 +1263,70 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
     }
   }
 
+  /// Mở form có sẵn hoặc gửi/điền lệnh tuỳ loại lệnh.
+  Future<void> _runCommandSpec(BotCommandSpec spec) async {
+    final sheet = spec.sheet;
+    if (sheet != null) {
+      _textController.clear();
+      setState(() {});
+      final opener = switch (sheet) {
+        BotSheet.expense => showBotExpenseSheet,
+        BotSheet.order => showBotOrderSheet,
+        BotSheet.fund => showBotFundSheet,
+        BotSheet.vote => showBotVoteSheet,
+        BotSheet.ai => showBotAiAssistantSheet,
+      };
+      await _openBotSheet(opener);
+      return;
+    }
+    if (spec.sendDirectly) {
+      _textController.clear();
+      setState(() {});
+      await _sendBotCommand(spec.name);
+      return;
+    }
+    // Lệnh cần gõ thêm nội dung nhưng chưa có form: điền sẵn tên lệnh.
+    final text = '${spec.name} ';
+    _textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    setState(() {});
+    _inputFocus.requestFocus();
+  }
+
+  Future<void> _openCommandPalette() async {
+    final spec = await showBotCommandPalette(context);
+    if (spec != null && mounted) await _runCommandSpec(spec);
+  }
+
+  /// Phần nằm ngay trên ô nhập: gợi ý lệnh khi gõ "/", dòng mẫu cú pháp,
+  /// hoặc dải nút lệnh hay dùng khi ô nhập trống.
+  List<Widget> _buildCommandAssist() {
+    final text = _textController.text;
+    final suggestions = suggestBotCommands(text);
+    if (suggestions.isNotEmpty) {
+      return [
+        BotCommandSuggestions(
+          commands: suggestions,
+          onSelected: _runCommandSpec,
+        ),
+      ];
+    }
+    final typing = typingBotCommand(text);
+    if (typing != null) {
+      return [BotCommandSyntaxHint(spec: typing)];
+    }
+    return [_buildBotQuickCommands()];
+  }
+
   Widget _buildBotQuickCommands() {
     final commands = <(String label, IconData icon, bool isPrimary, VoidCallback onTap)>[
-      ('Hỏi AI', Icons.auto_awesome, true, () => _openBotSheet(showBotAiAssistantSheet)),
-      ('Chia tiền', Icons.add_card_rounded, true, () => _openBotSheet(showBotExpenseSheet)),
-      ('Tạo vote', Icons.poll_outlined, false, () => _openBotSheet(showBotVoteSheet)),
-      ('Đặt món', Icons.fastfood_outlined, false, () => _openBotSheet(showBotOrderSheet)),
-      ('Quỹ nhóm', Icons.savings_outlined, false, () => _openBotSheet(showBotFundSheet)),
+      ('Hỏi AI', Icons.auto_awesome, true, () => _runCommandSpec(botAiCommand)),
+      ('Chia tiền', Icons.receipt_long_rounded, true, () => _openBotSheet(showBotExpenseSheet)),
       ('Số dư', Icons.pie_chart_outline_rounded, false, () => _sendBotCommand('/sodu')),
       ('Xén nợ', Icons.auto_fix_high_rounded, false, () => _sendBotCommand('/chot')),
-      ('Nhắc nợ', Icons.notifications_none_rounded, false, () => _sendBotCommand('/nhacno')),
-      ('Trợ giúp', Icons.help_outline_rounded, false, () => _sendBotCommand('/help')),
+      ('Tất cả lệnh', Icons.grid_view_rounded, false, _openCommandPalette),
     ];
     return Container(
       width: double.infinity,
@@ -1351,6 +1418,26 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          Container(
+            width: 36,
+            height: 36,
+            margin: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primary.withValues(alpha: 0.09),
+            ),
+            child: IconButton(
+              key: const ValueKey('bot-palette-button'),
+              tooltip: context.tr('Lệnh của bot', 'Bot commands'),
+              padding: EdgeInsets.zero,
+              icon: const Icon(
+                Icons.bolt_rounded,
+                size: 20,
+                color: AppColors.primary,
+              ),
+              onPressed: _openCommandPalette,
+            ),
+          ),
           Expanded(
             child: Container(
               constraints: const BoxConstraints(maxHeight: 120),
@@ -1361,6 +1448,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: TextField(
                 controller: _textController,
+                focusNode: _inputFocus,
                 minLines: 1,
                 maxLines: 5,
                 maxLength: 2000,
@@ -1385,8 +1473,8 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen>
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: context.tr(
-                    'Nhắn tin hoặc /chi 240k lẩu @tên...',
-                    'Message or /chi 240k dinner @name...',
+                    'Nhắn tin hoặc gõ / để gọi bot',
+                    'Message, or type / for bot commands',
                   ),
                   hintStyle: const TextStyle(
                     fontSize: 15,

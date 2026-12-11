@@ -47,6 +47,89 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   int _expenseFilter = 0;
   int? _user;
   List<Map<String, dynamic>> _expenses = [];
+
+  // Phân trang tab "Chi tiêu" (server: /v1/expenses/group/{id}/page, khoản mới thêm trước).
+  static const int expensePageSize = 20;
+  int _expensePage = 0;
+  bool _expenseHasMore = false;
+  bool _loadingMoreExpenses = false;
+  int _expenseMatchCount = 0;
+  num _groupTotalAmount = 0;
+  int _groupExpenseCount = 0;
+
+  String get _expenseFilterCode => switch (_expenseFilter) {
+        1 => 'PENDING_ME',
+        2 => 'DISPUTED',
+        _ => 'ALL',
+      };
+
+  Future<Map<String, dynamic>> _fetchExpensePage(int page) async {
+    final res = await dioClient.get(
+      '/v1/expenses/group/${widget.group.id}/page',
+      queryParameters: {
+        'page': page,
+        'size': expensePageSize,
+        'filter': _expenseFilterCode,
+      },
+    );
+    return Map<String, dynamic>.from(res.data['data'] as Map);
+  }
+
+  void _applyExpensePage(Map<String, dynamic> data, {required bool append}) {
+    final items = (data['items'] as List? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    if (append) {
+      final seen = _expenses.map((e) => e['id']).toSet();
+      _expenses = [
+        ..._expenses,
+        ...items.where((e) => !seen.contains(e['id'])),
+      ];
+    } else {
+      _expenses = items;
+    }
+    _expensePage = (data['page'] as num?)?.toInt() ?? 0;
+    _expenseHasMore = data['hasMore'] == true;
+    _expenseMatchCount =
+        (data['totalElements'] as num?)?.toInt() ?? _expenses.length;
+    _groupTotalAmount = (data['groupTotalAmount'] as num?) ?? 0;
+    _groupExpenseCount =
+        (data['groupExpenseCount'] as num?)?.toInt() ?? _expenses.length;
+  }
+
+  /// Đổi bộ lọc → tải lại từ trang đầu.
+  Future<void> _reloadExpenses() async {
+    try {
+      final data = await _fetchExpensePage(0);
+      if (!mounted) return;
+      setState(() => _applyExpensePage(data, append: false));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Không tải được danh sách chi tiêu. Thử lại nhé.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _loadMoreExpenses() async {
+    if (_loadingMoreExpenses || !_expenseHasMore) return;
+    setState(() => _loadingMoreExpenses = true);
+    try {
+      final data = await _fetchExpensePage(_expensePage + 1);
+      if (!mounted) return;
+      setState(() => _applyExpensePage(data, append: true));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không tải thêm được. Thử lại nhé.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMoreExpenses = false);
+    }
+  }
   Map<String, dynamic> _debt = {};
   GroupBoardPost? _boardHighlight;
   bool _loading = true;
@@ -63,7 +146,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     try {
       _user = await AuthRepository().getCurrentUserId();
       final result = await Future.wait([
-        dioClient.get('/v1/expenses/group/${widget.group.id}'),
+        _fetchExpensePage(0),
         dioClient.get(
           '/groups/${widget.group.id}/debts',
           queryParameters: {'userId': _user},
@@ -71,10 +154,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       ]);
       if (!mounted) return;
       setState(() {
-        _expenses = (result[0].data['data'] as List)
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
-        _debt = Map<String, dynamic>.from(result[1].data['data']);
+        _applyExpensePage(result[0] as Map<String, dynamic>, append: false);
+        _debt = Map<String, dynamic>.from((result[1] as dynamic).data['data']);
         _loading = false;
         _error = null;
       });
@@ -216,15 +297,24 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     }
   }
 
-  void _copyGroupSummary() {
-    final total = _expenses.fold<num>(
+  Future<void> _copyGroupSummary() async {
+    // Tổng kết cần đủ mọi khoản, không chỉ trang đang hiện.
+    var all = _expenses;
+    try {
+      final res = await dioClient.get('/v1/expenses/group/${widget.group.id}');
+      all = (res.data['data'] as List)
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {}
+    if (!mounted) return;
+    final total = all.fold<num>(
         0, (sum, e) => sum + (e['totalAmount'] as num? ?? 0));
     final lines = <String>[
       '=== TỔNG KẾT NHÓM: ${widget.group.name} ===',
-      'Tổng chi tiêu: ${money(total)} (${_expenses.length} khoản)',
+      'Tổng chi tiêu: ${money(total)} (${all.length} khoản)',
       '',
       'Chi tiết khoản chi:',
-      for (final e in _expenses)
+      for (final e in all)
         '- ${e['title']} (${e['expenseDate']}): ${money(e['totalAmount'])} — ${e['payerName']} trả',
       '',
       'Số dư của bạn:',
@@ -474,10 +564,46 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     );
   }
 
+  /// Cuối danh sách: nút "Xem thêm" hoặc dòng "Đã hiện hết".
+  Widget _buildExpensePager() {
+    if (_expenses.isEmpty) return const SizedBox.shrink();
+    if (_expenseHasMore) {
+      final remaining = _expenseMatchCount - _expenses.length;
+      return Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 12),
+        child: Center(
+          child: OutlinedButton.icon(
+            key: const ValueKey('expenses-load-more'),
+            onPressed: _loadingMoreExpenses ? null : _loadMoreExpenses,
+            icon: _loadingMoreExpenses
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.expand_more_rounded, size: 18),
+            label: Text(
+                remaining > 0 ? 'Xem thêm ($remaining khoản)' : 'Xem thêm'),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      key: const ValueKey('expenses-all-loaded'),
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Center(
+        child: Text(
+          'Đã hiện hết ${_expenses.length} khoản',
+          style: const TextStyle(fontSize: 12, color: AppColors.n500),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final members = ref.watch(groupMembersProvider(widget.group.id));
-    final total = _expenses.fold<num>(0, (sum, e) => sum + (e['totalAmount'] as num));
+    final total = _groupTotalAmount;
 
     return Scaffold(
       backgroundColor: AppColors.n50,
@@ -862,7 +988,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               )
             else if (_tab == 0) ...[
               // Tab 0: Danh sách chi tiêu
-              if (_expenses.isEmpty)
+              if (_groupExpenseCount == 0 && _expenses.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(32),
                   decoration: BoxDecoration(
@@ -912,28 +1038,18 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                             label: Text(entry.$2),
                             selected: _expenseFilter == entry.$1,
                             selectedColor: AppColors.p50,
-                            onSelected: (_) =>
-                                setState(() => _expenseFilter = entry.$1),
+                            onSelected: (_) {
+                              if (_expenseFilter == entry.$1) return;
+                              setState(() => _expenseFilter = entry.$1);
+                              _reloadExpenses();
+                            },
                           ),
                         ),
                     ],
                   ),
                 ),
-                ..._expenses.where((e) {
-                  if (_expenseFilter == 1) {
-                    final parts = e['participants'] as List? ?? [];
-                    return parts.any((p) =>
-                        p['userId'] == _user &&
-                        (p['approvalStatus']?.toString().toUpperCase() ??
-                                'PENDING') ==
-                            'PENDING');
-                  }
-                  if (_expenseFilter == 2) {
-                    return e['confirmationStatus']?.toString().toUpperCase() ==
-                        'DISPUTED';
-                  }
-                  return true;
-                }).map((e) {
+                // Bộ lọc (Tất cả / Chờ tôi duyệt / Cần xem lại) đã áp dụng trên server.
+                ..._expenses.map((e) {
                   final myShare = (e['participants'] as List)
                       .where((p) => p['userId'] == _user)
                       .fold<num>(0, (sum, p) => sum + (p['amount'] as num));
@@ -945,7 +1061,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: AppDimensions.shadowSm,
                     ),
-                    child: ListTile(
+                    // Material riêng để hiệu ứng bấm của ListTile hiện trên nền trắng.
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 6,
@@ -1048,8 +1167,20 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       ),
                       onTap: () => _open(ExpenseReadScreen(expense: e)),
                     ),
+                    ),
                   );
                 }),
+                if (_expenses.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        'Không có khoản chi nào ở mục này',
+                        style: TextStyle(fontSize: 13, color: AppColors.n500),
+                      ),
+                    ),
+                  ),
+                _buildExpensePager(),
               ],
             ] else if (_tab == 1) ...[
               // Tab 1: Bảng tin & Bình chọn nhóm
