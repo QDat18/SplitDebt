@@ -17,3 +17,4 @@ Server chạy tại `http://localhost:8081/api` (Android Emulator dùng `http://
 - `dat@gmail.com` / `12345678` (Hoàng Quang Đạt — OWNER nhóm `Đà Lạt Trip`)
 - `an@gmail.com` / `12345678` (Nguyễn Văn An — OWNER nhóm `Phòng trọ BAV`)
 - `duy@gmail.com` / `12345678` (Đặng Trường Duy)
+
