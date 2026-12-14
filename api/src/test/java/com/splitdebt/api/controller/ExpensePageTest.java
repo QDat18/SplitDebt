@@ -16,6 +16,8 @@ import com.splitdebt.api.security.JwtUtils;
 import com.splitdebt.api.service.ConsentService;
 import com.splitdebt.api.service.FcmPushService;
 import com.splitdebt.api.testing.TestFixtures;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,7 @@ class ExpensePageTest {
     @Autowired private GroupRepository groups;
     @Autowired private GroupMemberRepository groupMembers;
     @Autowired private ExpenseRepository expenses;
+    @Autowired private jakarta.persistence.EntityManager entityManager;
     @Autowired private ConsentService consentService;
     @Autowired private LegalProperties legalProperties;
     @Autowired private PasswordEncoder passwordEncoder;
@@ -151,5 +154,28 @@ class ExpensePageTest {
                 .andExpect(status().isBadRequest());
         assertEquals(50, page(khiem, "?size=500").path("size").asInt());
         assertEquals(0, page(khiem, "?page=-3").path("page").asInt());
+    }
+
+    @Test
+    @DisplayName("[PG-05] Trang 20 khoan khong bi N+1 query (batch participants + items)")
+    void batchLoadingKeepsSqlCountConstantAndFast() throws Exception {
+        entityManager.flush();
+        entityManager.clear();
+
+        SessionFactory sf = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class);
+        Statistics stats = sf.getStatistics();
+        stats.setStatisticsEnabled(true);
+        stats.clear();
+
+        long startNs = System.nanoTime();
+        JsonNode p0 = page(khiem, "?page=0&size=20");
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        long sqlCount = stats.getPrepareStatementCount();
+
+        System.out.printf("EXPENSE_PAGE_BENCHMARK items=%d sqlCount=%d elapsedMs=%d%n",
+                p0.path("items").size(), sqlCount, elapsedMs);
+
+        assertEquals(20, p0.path("items").size());
+        assertTrue(sqlCount <= 12, "Expected <= 12 SQL statements for 20 items, got " + sqlCount);
     }
 }

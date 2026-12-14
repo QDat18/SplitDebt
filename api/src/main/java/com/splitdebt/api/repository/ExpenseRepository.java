@@ -62,6 +62,7 @@ public interface ExpenseRepository
      * Trước đây sắp theo ngày chi nên khoản quét từ hoá đơn cũ hơn vài ngày bị đẩy xuống cuối,
      * người dùng tưởng chưa lưu.
      */
+    @EntityGraph(attributePaths = {"category", "payer", "group"})
     List<Expense> findByGroupIdOrderByCreatedAtDescIdDesc(Long groupId);
 
     // ---- Phân trang tab "Chi tiêu" (thứ tự do Pageable: createdAt giảm dần, id giảm dần) ----
@@ -73,6 +74,7 @@ public interface ExpenseRepository
     Page<Expense> findByGroupIdAndConfirmationStatus(Long groupId, ExpenseConfirmationStatus status, Pageable pageable);
 
     /** Khoản chi đang chờ người dùng này duyệt. */
+    @EntityGraph(attributePaths = {"category", "payer", "group"})
     @Query(value = "select e from Expense e where e.group.id = :groupId and exists ("
             + "select 1 from ExpenseParticipant p where p.expense = e and p.user.id = :userId and p.approvalStatus = :status)",
             countQuery = "select count(e) from Expense e where e.group.id = :groupId and exists ("

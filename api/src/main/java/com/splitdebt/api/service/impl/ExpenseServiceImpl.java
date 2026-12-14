@@ -281,15 +281,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     public List<ExpenseResponse> getExpensesByGroupId(Long groupId, Long currentUserId) {
         groupAccessService.requireActiveMember(groupId, currentUserId);
         List<Expense> expenses = expenseRepository.findByGroupIdOrderByCreatedAtDescIdDesc(groupId);
-        List<ExpenseResponse> responses = new ArrayList<>();
-
-        for (Expense expense : expenses) {
-            List<ExpenseParticipant> participants = expenseParticipantRepository.findByExpenseId(expense.getId());
-            List<ExpenseItem> items = expenseItemRepository.findByExpenseId(expense.getId());
-            responses.add(mapToExpenseResponse(expense, participants, items));
-        }
-
-        return responses;
+        return mapToExpenseResponseList(expenses);
     }
 
     /** Số khoản mỗi trang tối đa, tránh app xin quá nhiều một lần. */
@@ -316,16 +308,36 @@ public class ExpenseServiceImpl implements ExpenseService {
             case "ALL" -> expenseRepository.findByGroupId(groupId, pageable);
             default -> throw new IllegalArgumentException("Bo loc khong hop le: " + filter);
         };
-        List<ExpenseResponse> items = new ArrayList<>();
-        for (Expense expense : result.getContent()) {
-            items.add(mapToExpenseResponse(expense,
-                    expenseParticipantRepository.findByExpenseId(expense.getId()),
-                    expenseItemRepository.findByExpenseId(expense.getId())));
-        }
+        List<ExpenseResponse> items = mapToExpenseResponseList(result.getContent());
         return new com.splitdebt.api.dto.response.ExpensePageResponse(
                 items, safePage, safeSize, result.getTotalElements(), result.hasNext(),
                 expenseRepository.sumTotalAmountByGroupId(groupId),
                 expenseRepository.countByGroupId(groupId));
+    }
+
+    /** Batch-load participants & items in 2 queries instead of 2N queries per page. */
+    private List<ExpenseResponse> mapToExpenseResponseList(List<Expense> expenses) {
+        if (expenses.isEmpty()) {
+            return List.of();
+        }
+        List<Long> expenseIds = expenses.stream().map(Expense::getId).toList();
+        java.util.Map<Long, List<ExpenseParticipant>> participantsByExpense = expenseParticipantRepository
+                .findByExpenseIdIn(expenseIds)
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(p -> p.getExpense().getId()));
+        java.util.Map<Long, List<ExpenseItem>> itemsByExpense = expenseItemRepository
+                .findByExpenseIdIn(expenseIds)
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(i -> i.getExpense().getId()));
+
+        List<ExpenseResponse> responses = new ArrayList<>(expenses.size());
+        for (Expense expense : expenses) {
+            responses.add(mapToExpenseResponse(
+                    expense,
+                    participantsByExpense.getOrDefault(expense.getId(), List.of()),
+                    itemsByExpense.getOrDefault(expense.getId(), List.of())));
+        }
+        return responses;
     }
 
     @Override

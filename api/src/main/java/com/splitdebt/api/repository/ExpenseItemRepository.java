@@ -15,5 +15,7 @@ public interface ExpenseItemRepository extends JpaRepository<ExpenseItem, Long> 
 
     List<ExpenseItem> findByExpenseId(Long expenseId);
 
+    List<ExpenseItem> findByExpenseIdIn(List<Long> expenseIds);
+
     void deleteByExpenseId(Long expenseId);
 }
