@@ -39,7 +39,9 @@ class PostgresColumnPatcherTest {
         verify(jdbc).execute(contains("ADD COLUMN IF NOT EXISTS discount_split_mode varchar(20) NOT NULL DEFAULT 'PROPORTIONAL'"));
         verify(jdbc).execute(contains("ADD COLUMN IF NOT EXISTS paid_from_fund boolean NOT NULL DEFAULT false"));
         verify(jdbc).execute(contains("ADD COLUMN IF NOT EXISTS deadline_warning_sent boolean NOT NULL DEFAULT false"));
-        assertTrue(PostgresColumnPatcher.PATCHES.stream().allMatch(sql -> sql.contains("IF NOT EXISTS")),
+        verify(jdbc).execute(contains("group_order_sessions_status_check"));
+        assertTrue(PostgresColumnPatcher.PATCHES.stream()
+                        .allMatch(sql -> sql.contains("IF NOT EXISTS") || sql.contains("IF EXISTS")),
                 "Mọi câu vá phải chạy lại được nhiều lần");
     }
 

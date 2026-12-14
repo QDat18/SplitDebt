@@ -35,7 +35,12 @@ public class PostgresColumnPatcher implements ApplicationRunner {
             "ALTER TABLE IF EXISTS group_order_sessions "
                     + "ADD COLUMN IF NOT EXISTS discount_split_mode varchar(20) NOT NULL DEFAULT 'PROPORTIONAL'",
             "ALTER TABLE IF EXISTS group_order_sessions "
-                    + "ADD COLUMN IF NOT EXISTS paid_from_fund boolean NOT NULL DEFAULT false"
+                    + "ADD COLUMN IF NOT EXISTS paid_from_fund boolean NOT NULL DEFAULT false",
+            // Cập nhật CHECK constraint cho status (thêm LOCKED) vì Hibernate ddl-auto không sửa constraint cũ.
+            "ALTER TABLE IF EXISTS group_order_sessions "
+                    + "DROP CONSTRAINT IF EXISTS group_order_sessions_status_check, "
+                    + "ADD CONSTRAINT group_order_sessions_status_check "
+                    + "CHECK (status IN ('OPEN', 'LOCKED', 'CONVERTED', 'CANCELLED'))"
     );
 
     @Override
