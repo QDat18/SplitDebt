@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -155,6 +156,11 @@ public class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(badOtpReq)))
                 .andExpect(status().isBadRequest());
 
+        PasswordResetToken afterBadAttempt = passwordResetTokenRepository
+                .findById(savedToken.getId())
+                .orElseThrow();
+        assertEquals(1, afterBadAttempt.getAttempts());
+
         ResetPasswordRequest okReq = new ResetPasswordRequest();
         okReq.setEmail(email);
         okReq.setOtp("654321");
@@ -197,5 +203,71 @@ public class AuthControllerTest {
                 .andExpect(jsonPath("$.data.token").exists());
 
         assertTrue(userRepository.existsByEmail(googleEmail));
+    }
+
+    @Test
+    void resetPassword_locksTokenAfterFiveWrongAttempts() throws Exception {
+        String email = "lock" + System.currentTimeMillis() + "@test.com";
+        RegisterRequest reg = new RegisterRequest();
+        reg.setFullName("Lock User");
+        reg.setEmail(email);
+        reg.setPassword("OldPass123!");
+        reg.setConsents(new RegisterConsentsDto(
+                legalProperties.getTermsVersion(),
+                legalProperties.getPrivacyVersion(),
+                true
+        ));
+        reg.setPlatform("android");
+        reg.setAppVersion("1.0.0");
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(reg)))
+                .andExpect(status().isOk());
+
+        ForgotPasswordRequest forgotReq = new ForgotPasswordRequest();
+        forgotReq.setEmail(email);
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(forgotReq)))
+                .andExpect(status().isOk());
+
+        User user = userRepository.findByEmail(email).orElseThrow();
+        PasswordResetToken savedToken = passwordResetTokenRepository
+                .findTopByUserIdAndUsedFalseOrderByIdDesc(user.getId())
+                .orElseThrow();
+        savedToken.setOtpHash(passwordEncoder.encode("654321"));
+        passwordResetTokenRepository.save(savedToken);
+
+        for (int i = 0; i < 5; i++) {
+            ResetPasswordRequest badReq = new ResetPasswordRequest();
+            badReq.setEmail(email);
+            badReq.setOtp("000000");
+            badReq.setNewPassword("NewPass123!");
+            mockMvc.perform(post("/api/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(badReq)))
+                    .andExpect(status().isBadRequest());
+        }
+
+        PasswordResetToken afterFiveWrong = passwordResetTokenRepository
+                .findById(savedToken.getId())
+                .orElseThrow();
+        assertEquals(5, afterFiveWrong.getAttempts());
+
+        // Attempt 6 with the correct OTP must now lock the token and fail with 400
+        ResetPasswordRequest correctOtpTooLate = new ResetPasswordRequest();
+        correctOtpTooLate.setEmail(email);
+        correctOtpTooLate.setOtp("654321");
+        correctOtpTooLate.setNewPassword("NewPass123!");
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(correctOtpTooLate)))
+                .andExpect(status().isBadRequest());
+
+        PasswordResetToken locked = passwordResetTokenRepository
+                .findById(savedToken.getId())
+                .orElseThrow();
+        assertTrue(Boolean.TRUE.equals(locked.getUsed()));
     }
 }

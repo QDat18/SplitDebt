@@ -256,9 +256,25 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       : const Text('Xác nhận đổi mật khẩu'),
                 ),
                 const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _busy ? null : _sendOtp,
-                  child: const Text('Gửi lại mã OTP'),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: _busy ? null : _sendOtp,
+                      child: const Text('Gửi lại mã OTP'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _otpSent = false;
+                                _devOtp = null;
+                                _statusMessage = null;
+                                _otpCtrl.clear();
+                              }),
+                      child: const Text('Đổi email khác'),
+                    ),
+                  ],
                 ),
               ],
             ],

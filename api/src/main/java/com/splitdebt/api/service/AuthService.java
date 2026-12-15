@@ -172,7 +172,7 @@ public class AuthService {
         );
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
     public void resetPassword(ResetPasswordRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Thông tin đặt lại mật khẩu không được để trống");

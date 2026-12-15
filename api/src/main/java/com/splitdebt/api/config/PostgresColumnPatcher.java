@@ -40,7 +40,12 @@ public class PostgresColumnPatcher implements ApplicationRunner {
             "ALTER TABLE IF EXISTS group_order_sessions "
                     + "DROP CONSTRAINT IF EXISTS group_order_sessions_status_check, "
                     + "ADD CONSTRAINT group_order_sessions_status_check "
-                    + "CHECK (status IN ('OPEN', 'LOCKED', 'CONVERTED', 'CANCELLED'))"
+                    + "CHECK (status IN ('OPEN', 'LOCKED', 'CONVERTED', 'CANCELLED'))",
+            // Bảng password_reset_tokens trên DB cũ có cột token_hash NOT NULL không có DEFAULT
+            // trong khi entity PasswordResetToken dùng cột otp_hash -> bỏ NOT NULL để INSERT không bị 409.
+            "ALTER TABLE IF EXISTS password_reset_tokens ALTER COLUMN token_hash DROP NOT NULL",
+            "ALTER TABLE IF EXISTS password_reset_tokens ADD COLUMN IF NOT EXISTS otp_hash varchar(255)",
+            "ALTER TABLE IF EXISTS password_reset_tokens ADD COLUMN IF NOT EXISTS used boolean NOT NULL DEFAULT false"
     );
 
     @Override
@@ -65,7 +70,7 @@ public class PostgresColumnPatcher implements ApplicationRunner {
                 log.warn("PostgresColumnPatcher failed [{}]: {}", sql, ex.getMessage());
             }
         }
-        log.info("Verified group_order_sessions columns on PostgreSQL ({}/{} patches ok): "
-                + "deadline_warning_sent, discount_split_mode, paid_from_fund", ok, PATCHES.size());
+        log.info("Verified PostgreSQL schema patches ({}/{} patches ok): "
+                + "group_order_sessions & password_reset_tokens", ok, PATCHES.size());
     }
 }
