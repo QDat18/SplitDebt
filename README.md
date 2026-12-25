@@ -1,34 +1,41 @@
-# ✂️ SplitDebt (Xén Nợ)
+# SplitDebt (Xén Nợ)
 
-SplitDebt là ứng dụng quản lý chi tiêu nhóm thông minh, giúp tự động hóa việc tính toán và tối ưu hóa các khoản nợ chéo (Smart Settlement) giữa các thành viên. Dự án được phát triển bởi **Nhóm *****.
+Ứng dụng di động chia tiền nhóm. Mọi người ghi khoản chi, ứng dụng tính ai nợ ai và gộp các khoản nợ chéo để cả nhóm phải chuyển khoản ít lần hơn.
 
-## 🏗 Kiến trúc dự án (Monorepo)
+## Chức năng
 
-Dự án được phân tách thành 2 phân hệ độc lập để dễ dàng bảo trì và mở rộng:
+- Chia khoản chi đều, theo số tiền, phần trăm, trọng số hoặc từng món
+- Gộp nợ trong nhóm. Người nợ báo đã trả, người nhận xác nhận
+- Khoản chi lặp lại, quỹ nhóm và gom đơn đặt chung
+- Chat nhóm với bot nhận lệnh ghi khoản chi
+- Cảnh báo quá hạn, vượt ngân sách và khoản chi bất thường
+- Thống kê, xuất PDF, thông báo đẩy
 
-*   **[`/frontend`](./frontend/)**: Ứng dụng di động đa nền tảng (Android/iOS) được xây dựng bằng **Flutter**. Xử lý giao diện người dùng, trạng thái (Riverpod) và tương tác trực tiếp.
-*   **[`/api`](./api/)**: Máy chủ RESTful API được xây dựng bằng **Java Spring Boot 3**. Đảm nhiệm logic nghiệp vụ phức tạp, phân quyền, và thực thi thuật toán tối ưu hóa công nợ.
+## Gộp nợ thế nào
 
-## 🚀 Công nghệ sử dụng
+Hệ thống tính số dư của từng người rồi chia thành hai nhóm, đang nợ và được nợ. Mỗi bước ghép người nợ nhiều nhất với người được nợ nhiều nhất, lặp tới khi mọi số dư về 0. Tiền tính bằng `BigDecimal` để không lệch do làm tròn. Mã nằm trong [`SmartSettlementService`](api/src/main/java/com/splitdebt/api/service/SmartSettlementService.java).
 
-*   **Frontend:** Flutter, Riverpod, Dio, Firebase Messaging.
-*   **Backend:** Java 21, Spring Boot 3.3.0, Spring Data JPA, Lombok.
-*   **Database:** PostgreSQL (Lưu trữ trên Supabase).
-*   **Authentication:** JWT do Spring Boot phát hành và lưu bằng secure storage.
+## Công nghệ
 
-## ⚙️ Hướng dẫn cài đặt chung
+| Phần | Dùng |
+|---|---|
+| Ứng dụng | Flutter, Riverpod, Dio, Firebase Messaging |
+| API | Java 21, Spring Boot 3.3, Spring Security, JWT |
+| Dữ liệu | PostgreSQL trên Supabase |
 
-Để chạy toàn bộ dự án, bạn cần thiết lập cả Frontend và Backend chạy song song trên 2 cổng khác nhau.
+## Chạy trên máy
 
-1.  **Clone dự án:**
-    ```bash
-    git clone [https://github.com/QDat18/SplitDebt.git](https://github.com/QDat18/SplitDebt.git)
-    cd SplitDebt
-    ```
-2.  **Thiết lập Frontend:**
-    Vui lòng đọc hướng dẫn chi tiết tại [`frontend/README.md`](./frontend/README.md).
-3.  **Thiết lập Backend:**
-    Vui lòng đọc hướng dẫn chi tiết tại [`api/README.md`](./api/README.md).
+```bash
+git clone https://github.com/QDat18/SplitDebt.git
+cd SplitDebt
+```
 
-## 📄 Giấy phép
-Dự án được phát triển phục vụ mục đích học tập và nghiên cứu.
+Chạy API trước (cổng 8081), sau đó chạy ứng dụng. Mỗi phần có hướng dẫn riêng:
+
+- [API](api/README.md)
+- [Ứng dụng Flutter](frontend/README.md)
+- [Kiểm thử](docs/testing) và [triển khai backend](docs/backend-deploy.md)
+
+## Nhóm thực hiện
+
+[QDat18](https://github.com/QDat18), [KhiemHG](https://github.com/KhiemHG), [PhanQuangHuy2310](https://github.com/PhanQuangHuy2310) và [QuangDuy2005](https://github.com/QuangDuy2005). Dự án làm cho môn Lập trình di động, Học viện Ngân hàng.
